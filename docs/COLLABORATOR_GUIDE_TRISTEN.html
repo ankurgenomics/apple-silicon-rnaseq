@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Collaborator End-to-End Guide — Bulk RNA-seq Pipeline on Apple Silicon (For Tristen)</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 15mm 18mm 15mm;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #0f172a;
+      background: #f8fafc;
+      margin: 0;
+      padding: 28px;
+      line-height: 1.55;
+      font-size: 13.5px;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 36px 44px;
+      border-radius: 12px;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    }
+    h1 {
+      font-size: 24px;
+      color: #0f172a;
+      border-bottom: 3px solid #0072b2;
+      padding-bottom: 10px;
+      margin-top: 0;
+    }
+    h1.part-banner {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 18px;
+      border-radius: 8px;
+      border-bottom: none;
+      font-size: 18px;
+      margin-top: 28px;
+      page-break-before: always;
+      break-before: page;
+    }
+    h2 {
+      font-size: 17px;
+      color: #0072b2;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 4px;
+      margin-top: 24px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    h3 {
+      font-size: 14.5px;
+      color: #1e293b;
+      margin-top: 18px;
+      margin-bottom: 6px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    h4 {
+      font-size: 13.5px;
+      color: #334155;
+      margin-top: 14px;
+      margin-bottom: 4px;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+    p { margin: 8px 0; }
+    ul, ol { margin: 6px 0 12px 0; padding-left: 22px; }
+    li { margin-bottom: 5px; }
+    li.sub-item { margin-left: 18px; list-style-type: circle; color: #334155; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 12.5px;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 600;
+    }
+    code {
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1.5px 5px;
+      border-radius: 4px;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 12px;
+    }
+    pre {
+      background: #0f172a;
+      color: #f1f5f9;
+      padding: 13px 16px;
+      border-radius: 7px;
+      overflow-x: auto;
+      font-size: 11.5px;
+      line-height: 1.45;
+      margin: 10px 0 14px 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      font-size: 11.5px;
+    }
+    .callout {
+      background: #eff6ff;
+      border-left: 4px solid #0072b2;
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin: 12px 0;
+      color: #1e3a8a;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #e2e8f0;
+      margin: 20px 0;
+    }
+    a { color: #0072b2; text-decoration: none; }
+    .footer-license {
+      margin-top: 32px;
+      padding-top: 12px;
+      border-top: 1px solid #cbd5e1;
+      font-size: 11px;
+      color: #64748b;
+      text-align: center;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; font-size: 11.5px; }
+      .container { box-shadow: none; padding: 0; max-width: 100%; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 id="collaborator-end-to-end-guide--bulk-rna-seq-pipeline-on-apple-silicon">Collaborator End-to-End Guide — Bulk RNA-seq Pipeline on Apple Silicon</h1>
+<table><thead><tr><th>Field</th><th>Details</th></tr></thead><tbody><tr><td><strong>Prepared For</strong></td><td><strong>Prof Torsten</strong> (Authorized Collaborator)</td></tr><tr><td><strong>Author &amp; Pipeline Owner</strong></td><td><strong>Dr. Ankur Sharma</strong> (<code>ankurs@a-star.edu.sg</code> / <code>https://github.com/ankurgenomics</code>)</td><td></td></tr><tr><td><strong>Hardware Target</strong></td><td>Apple Silicon Mac (M1 / M2 / M3 / M4 / M5 — <code>arm64</code>, 16 GB – 512 GB Unified Memory)</td></tr></tbody></table>
+<hr />
+<h2 id="how-to-use-this-guide">How to Use This Guide</h2>
+<p>All you need to provide is <strong>a folder containing your raw <code>.fastq.gz</code> files</strong> and your <strong>sample condition labels</strong> (e.g., <code>control</code> vs. <code>treated</code>). From there, the pipeline runs completely end-to-end to produce QC reports, BAMs, count/TPM matrices, differential expression tables, <strong>300-DPI PNG + editable vector PDF figures</strong>, a <strong>self-contained HTML scientific report</strong>, a <strong>manuscript Methods draft</strong>, and <strong>BibTeX citations</strong>.</p>
+<p>This guide is split into <strong>two completely independent tracks</strong> — choose whichever you prefer:</p>
+<ul>
+<li><strong><a href="#part-i--complete-end-to-end-gui-track-zero-terminal-typing">PART I — Complete GUI Track</a></strong> <em>(100% point-and-click in your browser; zero commands required)</em></li>
+<li><strong><a href="#part-ii--complete-end-to-end-cli-track-command-line--batch-runs">PART II — Complete CLI Track</a></strong> <em>(100% Terminal commands; ideal for scripted or repeatable batch runs)</em></li>
+<li><strong><a href="#part-iii--making-sense-of-your-data--publishing-in-nature-methods">PART III — Making Sense of Your Results &amp; Publishing (<em>Nature Methods</em> Checklist)</a></strong> <em>(applies to both tracks)</em></li>
+</ul>
+<hr />
+<h2 id="before-you-start-2-minute-check">Before You Start (2-Minute Check)</h2>
+<ol>
+<li><strong>Confirm your Mac&#x27;s RAM &amp; Chip:</strong> Click the Apple menu (<code></code>) → <strong>About This Mac</strong>. Note:</li>
+</ol>
+<ul>
+<li class="sub-item"><strong>Chip:</strong> Must be Apple Silicon (<code>M1</code>, <code>M2</code>, <code>M3</code>, <code>M4</code>, or <code>M5</code>).</li>
+<li class="sub-item"><strong>Memory (Unified RAM):</strong></li>
+<li class="sub-item"><strong>16–32 GB RAM:</strong> Use <strong><code>hisat2</code></strong> or <strong><code>salmon_hisat2</code></strong> if you need BAM files (~8 GB RAM), or <strong><code>salmon</code></strong> for fastest gene/transcript counts (~4–8 GB RAM). Avoid human STAR on 16 GB Macs (~32 GB RAM needed).</li>
+<li class="sub-item"><strong>48 GB / 64 GB / 128 GB+ RAM:</strong> Use <strong><code>both</code> (Salmon + STAR Turbo)</strong> or <strong><code>star</code></strong> for full splice-aware BAMs + featureCounts at peak speed.</li>
+</ul>
+<ol>
+<li><strong>Free Disk Space:</strong> Keep at least <strong>60–100 GB free</strong> on your internal Apple SSD (or fast Thunderbolt NVMe SSD) for reference indices (~40 GB once) plus ~10 GB per paired-end sample.</li>
+<li><strong>Put Your <code>.fastq.gz</code> Files in One Clean Local Folder</strong>, e.g.:</li>
+</ol>
+<p><code>/Users/tristen/RNAseq_Project/fastq/</code> <em>(Avoid spaces in folder or sample names, e.g., use <code>CTRL_1</code> rather than <code>CTRL 1</code>.)</em></p>
+<hr />
+<h1 id="part-i--complete-end-to-end-gui-track-zero-terminal-typing" class="part-banner">PART I — Complete End-to-End GUI Track (Zero Terminal Typing)</h1>
+<p>Follow Steps <strong>G1 → G7</strong> strictly by clicking. You do not need to write any code or type commands.</p>
+<h3 id="step-g1--download--install-once-1015-minutes">Step G1 — Download &amp; Install Once (10–15 Minutes)</h3>
+<ol>
+<li>Open the private repository link Ankur shared with you (<code>https://github.com/ankurgenomics/apple-silicon-rnaseq</code>).</li>
+<li>Click the green <strong><code>&lt;&gt; Code</code></strong> button → <strong><code>Download ZIP</code></strong>.</li>
+<li>Open <strong>Downloads</strong> in Finder → double-click the <code>.zip</code> file to unzip it → drag the unzipped folder to <strong><code>Documents</code></strong> (e.g., <code>/Users/tristen/Documents/apple-silicon-rnaseq</code>).</li>
+<li>Open the folder in Finder.</li>
+<li><strong>Right-click</strong> <strong><code>Install_On_Mac.command</code></strong> → click <strong>Open</strong> → click <strong>Open</strong> again on macOS&#x27;s confirmation popup.</li>
+</ol>
+<ul>
+<li class="sub-item"><em>Note:</em> If macOS refuses due to permissions, open <strong>Terminal</strong> once (<code>Cmd + Space</code> → <code>Terminal</code>), type <code>chmod +x </code> (with a trailing space), drag BOTH <code>Install_On_Mac.command</code> and <code>Launch_RNAseq_GUI.command</code> into the Terminal window, press <strong>Enter</strong>, then double-click <code>Install_On_Mac.command</code>.</li>
+</ul>
+<ol>
+<li>Wait until the installer finishes and prints <strong><code>ALL DONE!</code></strong>, then press <strong>Enter</strong> to close the window.</li>
+</ol>
+<h3 id="step-g2--launch-the-gui--verify-your-mac-gpu-5-seconds">Step G2 — Launch the GUI &amp; Verify Your Mac GPU (5 Seconds)</h3>
+<ol>
+<li>In Finder, double-click <strong><code>Launch_RNAseq_GUI.command</code></strong>.</li>
+</ol>
+<ul>
+<li class="sub-item">A small Terminal window opens (keep it minimized in the background while working), and Safari/Chrome automatically opens to <strong><code>http://localhost:8501</code></strong>.</li>
+</ul>
+<ol>
+<li>Check the <strong>6 metric boxes at the very top</strong>:</li>
+</ol>
+<ul>
+<li class="sub-item">Confirm <strong><code>Architecture</code></strong> shows <code>Darwin (arm64)</code> and <strong><code>MLX Metal GPU</code></strong> shows <code>✅ Ready</code>.</li>
+<li class="sub-item">Read the <strong>green banner</strong> directly below — it automatically recommends the exact aligner, RAM cap, and GPU memory fraction tailored to <strong>your specific Mac</strong>.</li>
+</ul>
+<ol>
+<li>Click the <strong><code>🛠️ Mac GPU Setup, MetalKallisto &amp; Test</code></strong> tab → click <strong><code>🧪 Run Quick 20,000-Gene GPU Smoke Test</code></strong>.</li>
+</ol>
+<ul>
+<li class="sub-item">In ~5 seconds it should say <strong><code>Smoke test passed!</code></strong> and display <code>&quot;active_backend&quot;: &quot;mlx&quot;</code>.</li>
+</ul>
+<h3 id="step-g3--download-the-reference-genome--annotation-one-click-once-only">Step G3 — Download the Reference Genome &amp; Annotation (One Click, Once Only)</h3>
+<p>Still inside the <strong><code>🛠️ Mac GPU Setup, MetalKallisto &amp; Test</code></strong> tab:</p>
+<ol>
+<li>Under <strong><code>0. Automated Reference Genome Downloader (GENCODE)</code></strong>, click:</li>
+</ol>
+<ul>
+<li class="sub-item"><strong><code>Download Human GRCh38.p14 (GENCODE v46)</code></strong> <em>(for human samples)</em> — saves 3 matched files into <code>references/GRCh38_gencode_v46/</code></li>
+<li class="sub-item">OR <strong><code>Download Mouse GRCm39 (GENCODE vM35)</code></strong> <em>(for mouse samples)</em> — saves 3 matched files into <code>references/GRCm39_gencode_vM35/</code></li>
+</ul>
+<ol>
+<li><em>(Optional for maximum STAR speed)</em> Under <strong><code>3. Build Chip-Tuned Native STAR</code></strong>, click <strong><code>⚡ Build &amp; Install Chip-Tuned Native STAR (-O3 -mcpu=native)</code></strong> (takes ~2 min; speeds up STAR by 10–20% for your exact M-series chip).</li>
+</ol>
+<h3 id="step-g4--auto-generate-your-samplesheet-from-your-fastqgz-folder">Step G4 — Auto-Generate Your Samplesheet from Your <code>.fastq.gz</code> Folder</h3>
+<p>Switch to the <strong><code>🚀 Configure &amp; Run</code></strong> tab:</p>
+<ol>
+<li>Under <strong><code>1. Aligner Choice &amp; Inputs</code></strong>, click to expand <strong><code>📂 Auto-Generate Samplesheet from a Folder of .fastq.gz Files</code></strong>.</li>
+<li>In <strong>Finder</strong>, click your FASTQ folder once and press <strong><code>Option + Command + C</code></strong> (<code>⌥⌘C</code>) to copy its exact path.</li>
+<li>Paste (<code>⌘V</code>) that path into <strong><code>Path to Folder Containing .fastq.gz Files</code></strong> and click <strong><code>⚡ Scan Folder &amp; Generate Samplesheet</code></strong>.</li>
+</ol>
+<ul>
+<li class="sub-item">All paired-end (<code>_R1</code>/<code>_R2</code>, <code>_1</code>/<code>_2</code>) and single-end <code>.fastq.gz</code> files are automatically paired and saved to <code>assets/auto_samplesheet.csv</code>.</li>
+</ul>
+<ol>
+<li>Click to expand <strong><code>Preview / Edit Samplesheet Table</code></strong>:</li>
+</ol>
+<ul>
+<li class="sub-item">Verify the <strong><code>condition</code></strong> column for every row (e.g., <code>control</code> vs. <code>treated</code>).</li>
+<li class="sub-item">If samples came from different sequencing runs/dates, update the <strong><code>batch</code></strong> column (e.g., <code>batch1</code>, <code>batch2</code>).</li>
+<li class="sub-item">Click <strong><code>💾 Save Samplesheet Edits</code></strong>.</li>
+</ul>
+<h3 id="step-g5--configure-aligner-references-memory--gpu-use--hover-tooltips">Step G5 — Configure Aligner, References, Memory &amp; GPU (Use <code>?</code> Hover Tooltips)</h3>
+<p>Every control in the GUI has a <strong><code>?</code> hover icon</strong> explaining what it does and whether it is recommended for your Mac:</p>
+<ol>
+<li><strong>Aligner Dropdown (<code>--aligner</code>):</strong></li>
+</ol>
+<ul>
+<li class="sub-item">Pick the option marked <strong><code>⭐ Recommended for this laptop</code></strong> (e.g., <code>both</code> or <code>star</code> on 48–128 GB+ Macs; <code>hisat2</code> or <code>salmon_hisat2</code> on 16–32 GB Macs needing BAMs; <code>salmon</code> for fastest counts without BAMs).</li>
+</ul>
+<ol>
+<li><strong>Library Strandedness (<code>--strandedness</code>):</strong></li>
+</ol>
+<ul>
+<li class="sub-item">Leave <strong><code>auto</code></strong> if unsure, OR choose <strong><code>reverse</code></strong> if your sequencing core used Illumina TruSeq Stranded / dUTP kits.</li>
+</ul>
+<ol>
+<li><strong>Reference Genome &amp; Transcriptome (<code>2. Reference Genome &amp; Transcriptome</code>):</strong></li>
+</ol>
+<ul>
+<li class="sub-item">Paste the 3 paths downloaded in Step G3 (use <code>⌥⌘C</code> in Finder on each file inside <code>references/GRCh38_gencode_v46/</code>):</li>
+<li class="sub-item"><strong>Gene Annotation GTF:</strong> <code>.../gencode.v46.primary_assembly.annotation.gtf</code></li>
+<li class="sub-item"><strong>Genome FASTA:</strong> <code>.../GRCh38.primary_assembly.genome.fa</code></li>
+<li class="sub-item"><strong>Transcriptome FASTA:</strong> <code>.../gencode.v46.transcripts.fa</code></li>
+<li class="sub-item"><em>(On your 2nd project and beyond, paste <code>results/indices/star_index</code> and <code>results/indices/salmon_index</code> into the &quot;Pre-built Index&quot; boxes so indexing is skipped!)</em></li>
+</ul>
+<ol>
+<li><strong>Reference Database Provenance (<code>📚 Reference Database Provenance</code>):</strong></li>
+</ol>
+<ul>
+<li class="sub-item">Pre-filled for Human GRCh38.p14 GENCODE Release 46. If using Mouse, update to <code>Mus musculus</code> / <code>GRCm39</code> / <code>GENCODE</code> / <code>Release M35</code> / <code>https://www.gencodegenes.org/mouse/release_M35.html</code>.</li>
+</ul>
+<ol>
+<li><strong>Apple Silicon Turbo Speedups (Right Panel &amp; Expander):</strong></li>
+</ol>
+<ul>
+<li class="sub-item">Leave <strong><code>FASTQ QC Engine</code></strong> = <code>auto</code> (<code>falco</code>), <strong><code>FASTQ.gz Decompressor</code></strong> = <code>auto</code> (<code>rapidgzip</code>), <strong><code>BAM Compression Level</code></strong> = <code>1</code>, <strong><code>Stream STAR | samtools sort --write-index</code></strong> = Checked, and <strong><code>Pin CPU threads to Performance (P) cores only</code></strong> = Checked.</li>
+<li class="sub-item">Sliders for <strong><code>Max CPU Threads</code></strong>, <strong><code>Max Unified Memory (GB)</code></strong>, and <strong><code>GPU Memory Fraction</code></strong> are already pre-set safely for your Mac — adjust them anytime if you want to keep more RAM free for other apps while running.</li>
+</ul>
+<ol>
+<li><strong>DE Design Formula (<code>4. Execution Options</code>):</strong></li>
+</ol>
+<ul>
+<li class="sub-item">Use <code>condition</code> for standard experiments, or <code>batch+condition</code> if you have a batch variable.</li>
+<li class="sub-item">Keep <strong><code>Resume previous run (-resume)</code></strong> checked!</li>
+</ul>
+<h3 id="step-g6--run-the-pipeline--monitor-progress">Step G6 — Run the Pipeline &amp; Monitor Progress</h3>
+<ol>
+<li>Click the red <strong><code>▶️ Run RNA-seq Pipeline</code></strong> button.</li>
+<li>Live Nextflow logs stream at the bottom of the page.</li>
+</ol>
+<ul>
+<li class="sub-item"><em>First run with human STAR:</em> ~25–45 min one-time genome index build + ~2–4 min per sample.</li>
+<li class="sub-item"><em>Subsequent runs with pre-built index:</em> ~2–4 min per sample (STAR) or ~1–2 min per sample (Salmon).</li>
+</ul>
+<ol>
+<li>When it finishes, you will see <strong><code>Pipeline completed successfully!</code></strong>, and the run is permanently logged in the left-hand <strong><code>📜 Run History (Galaxy-Style)</code></strong> sidebar with its exact CLI command and timestamp.</li>
+</ol>
+<h3 id="step-g7--inspect-figures-filter-de-genes--download-publication-bundle">Step G7 — Inspect Figures, Filter DE Genes &amp; Download Publication Bundle</h3>
+<p>Switch to the <strong><code>📊 Results, DE Explorer &amp; Report</code></strong> tab:</p>
+<ol>
+<li>Click the 4 download buttons at the top:</li>
+</ol>
+<ul>
+<li class="sub-item"><strong><code>📥 Full HTML Report</code></strong> (<code>RNAseq_Analysis_Report.html</code>) — open in Safari/Chrome for the complete illustrated report with all figures, biological interpretation, exact CLI command, software versions, and DB provenance.</li>
+<li class="sub-item"><strong><code>📝 Methods_Draft.md</code></strong> — ready-to-paste manuscript <em>Materials &amp; Methods</em>.</li>
+<li class="sub-item"><strong><code>📚 citations.bib</code></strong> — import straight into Zotero/EndNote/LaTeX.</li>
+<li class="sub-item"><strong><code>🔎 Provenance JSON</code></strong> (<code>reproducibility_manifest.json</code>) — attach as Supplementary File for <em>Nature Methods</em>.</li>
+</ul>
+<ol>
+<li>Scroll down to view all <strong>300-DPI figures</strong> directly in the browser.</li>
+<li>Under <strong><code>Interactive Differential Expression Explorer</code></strong>, select <code>DE_&lt;contrast&gt;.csv</code>, adjust <strong><code>Max padj</code></strong> (<code>0.05</code>) and <strong><code>Min |log2FoldChange|</code></strong> (<code>1.0</code>), search specific genes of interest, and click <strong><code>📥 Download Filtered Significant Genes CSV</code></strong>.</li>
+</ol>
+<hr />
+<h1 id="part-ii--complete-end-to-end-cli-track-command-line--batch-runs" class="part-banner">PART II — Complete End-to-End CLI Track (Command Line / Batch Runs)</h1>
+<p>Follow Steps <strong>C1 → C6</strong> in macOS Terminal (<code>Cmd + Space</code> → <code>Terminal</code>). Every command is copy-paste ready.</p>
+<h3 id="step-c1--one-time-setup--hardware-inspection">Step C1 — One-Time Setup &amp; Hardware Inspection</h3>
+<pre><code class="lang-bash"># 1. Clone the repository (once invited as collaborator on GitHub)
+cd ~/Documents
+git clone https://github.com/ankurgenomics/apple-silicon-rnaseq.git
+cd apple-silicon-rnaseq
+
+# 2. One-time native osx-arm64 installation (installs Conda env + MLX + PyTorch MPS + Nextflow + all bioinfo tools)
+bash scripts/setup_mac.sh
+
+# 3. Activate the environment (run this whenever you open a new Terminal)
+conda activate apple-rnaseq
+
+# 4. Inspect your Mac&#x27;s P-cores, Unified Memory, and recommended Nextflow flags
+bash bin/mac_gpu_config.sh --info
+
+# 5. (Optional) 5-second GPU self-test on synthetic 20,000-gene data
+python3 scripts/test_downstream_local.py
+cat test_gpu_smoke/gpu_report/gpu_telemetry.json
+rm -rf test_gpu_smoke</code></pre>
+<p><em>(Optional — only if raising macOS&#x27;s default ~75% Metal GPU wired memory ceiling on a 64 GB+ Mac for very large ML/analytics matrices:)</em></p>
+<pre><code class="lang-bash"># Example for a 64 GB Mac (allocates up to 54 GB to Metal GPU, leaving 10 GB for macOS; temporary until reboot)
+sudo bash bin/mac_gpu_config.sh --set-gb 54
+# Reset to macOS default anytime:
+sudo bash bin/mac_gpu_config.sh --reset</code></pre>
+<h3 id="step-c2--optional-native-performance-compilations">Step C2 — Optional Native Performance Compilations</h3>
+<pre><code class="lang-bash"># Optional A: Compile chip-tuned STAR (-O3 -mcpu=native) for 10-20% faster true genome alignment
+bash scripts/build_star_native_mac.sh
+
+# Optional B: Compile experimental Apple Metal GPU pseudoaligner (requires full Xcode from Mac App Store)
+bash scripts/build_metalkallisto_mac.sh</code></pre>
+<h3 id="step-c3--download-matched-reference-genome--gtf-one-time">Step C3 — Download Matched Reference Genome &amp; GTF (One Time)</h3>
+<pre><code class="lang-bash"># Human GRCh38.p14 (GENCODE Release 46) -&gt; references/GRCh38_gencode_v46/
+bash scripts/download_reference.sh human
+
+# OR Mouse GRCm39 (GENCODE Release M35) -&gt; references/GRCm39_gencode_vM35/
+# bash scripts/download_reference.sh mouse</code></pre>
+<h3 id="step-c4--auto-generate--verify-samplesheetcsv-and-optional-contrastscsv">Step C4 — Auto-Generate &amp; Verify <code>samplesheet.csv</code> (and Optional <code>contrasts.csv</code>)</h3>
+<pre><code class="lang-bash"># Auto-scan your folder of raw .fastq.gz files (paired-end and single-end supported)
+python3 scripts/auto_samplesheet.py \
+  --fastq-dir /Users/tristen/RNAseq_Project/fastq \
+  --output my_samplesheet.csv
+
+# Inspect the generated CSV
+cat my_samplesheet.csv</code></pre>
+<p>If you want to specify custom <code>condition</code>/<code>batch</code> labels, edit <code>my_samplesheet.csv</code> in Excel/Numbers or <code>nano my_samplesheet.csv</code>:</p>
+<pre><code class="lang-csv">sample,fastq_1,fastq_2,condition,batch
+CTRL_1,/Users/tristen/RNAseq_Project/fastq/CTRL_1_R1.fastq.gz,/Users/tristen/RNAseq_Project/fastq/CTRL_1_R2.fastq.gz,control,batch1
+CTRL_2,/Users/tristen/RNAseq_Project/fastq/CTRL_2_R1.fastq.gz,/Users/tristen/RNAseq_Project/fastq/CTRL_2_R2.fastq.gz,control,batch1
+CTRL_3,/Users/tristen/RNAseq_Project/fastq/CTRL_3_R1.fastq.gz,/Users/tristen/RNAseq_Project/fastq/CTRL_3_R2.fastq.gz,control,batch1
+TREAT_1,/Users/tristen/RNAseq_Project/fastq/TREAT_1_R1.fastq.gz,/Users/tristen/RNAseq_Project/fastq/TREAT_1_R2.fastq.gz,treated,batch1
+TREAT_2,/Users/tristen/RNAseq_Project/fastq/TREAT_2_R1.fastq.gz,/Users/tristen/RNAseq_Project/fastq/TREAT_2_R2.fastq.gz,treated,batch1
+TREAT_3,/Users/tristen/RNAseq_Project/fastq/TREAT_3_R1.fastq.gz,/Users/tristen/RNAseq_Project/fastq/TREAT_3_R2.fastq.gz,treated,batch1</code></pre>
+<p><em>(Optional — create <code>my_contrasts.csv</code> if you have &gt;2 conditions and want specific pairwise comparisons; otherwise all pairs are compared automatically:)</em></p>
+<pre><code class="lang-csv">contrast_name,variable,treatment,control
+treated_vs_control,condition,treated,control</code></pre>
+<h3 id="step-c5--choose--run-your-exact-nextflow-cli-command">Step C5 — Choose &amp; Run Your Exact Nextflow CLI Command</h3>
+<div class="callout"><strong>Tip:</strong> Prefix long runs with <code>caffeinate -i</code> so macOS does not go to sleep during alignment! Replace <code>mac_64gb</code> with your Mac&#x27;s tier (<code>mac_16gb</code>, <code>mac_32gb</code>, <code>mac_48gb</code>, <code>mac_64gb</code>, <code>mac_128gb</code>, <code>mac_studio_ultra</code>).</div>
+<h4 id="scenario-1--64-gb-mac-full-true-star-turbo--salmon--featurecounts-recommended-comprehensive-mode">Scenario 1 — 64 GB+ Mac: Full True STAR Turbo + Salmon + featureCounts (Recommended Comprehensive Mode)</h4>
+<pre><code class="lang-bash">caffeinate -i nextflow run main.nf \
+  -profile local_env,mac_64gb \
+  --input my_samplesheet.csv \
+  --aligner both \
+  --strandedness auto \
+  --qc_tool auto \
+  --star_decompressor auto \
+  --star_stream_samtools_sort true \
+  --star_bam_compression 1 \
+  --star_max_forks 1 \
+  --genome_fasta references/GRCh38_gencode_v46/GRCh38.primary_assembly.genome.fa \
+  --transcriptome_fasta references/GRCh38_gencode_v46/gencode.v46.transcripts.fa \
+  --gtf references/GRCh38_gencode_v46/gencode.v46.primary_assembly.annotation.gtf \
+  --reference_species &quot;Homo sapiens&quot; \
+  --reference_build &quot;GRCh38.p14&quot; \
+  --reference_source &quot;GENCODE&quot; \
+  --reference_release &quot;Release 46&quot; \
+  --reference_download_url &quot;https://www.gencodegenes.org/human/release_46.html&quot; \
+  --de_design condition \
+  --gpu_enabled true \
+  --gpu_backend auto \
+  --gpu_memory_fraction 0.70 \
+  --outdir results_star_salmon \
+  -resume</code></pre>
+<h4 id="scenario-2--64-gb-mac-maximum-speed-true-star-only-zero-cost-star-genecounts-skips-redundant-featurecounts-bam-re-read">Scenario 2 — 64 GB+ Mac: Maximum-Speed True STAR Only (Zero-Cost STAR GeneCounts, Skips Redundant featureCounts BAM Re-Read)</h4>
+<pre><code class="lang-bash">caffeinate -i nextflow run main.nf \
+  -profile local_env,mac_64gb \
+  --input my_samplesheet.csv \
+  --aligner star \
+  --skip_featurecounts true \
+  --strandedness reverse \
+  --qc_tool falco \
+  --star_decompressor rapidgzip \
+  --star_stream_samtools_sort true \
+  --star_bam_compression 1 \
+  --genome_fasta references/GRCh38_gencode_v46/GRCh38.primary_assembly.genome.fa \
+  --gtf references/GRCh38_gencode_v46/gencode.v46.primary_assembly.annotation.gtf \
+  --outdir results_star_turbo \
+  -resume</code></pre>
+<h4 id="scenario-3--1632-gb-mac-low-ram-true-splice-aware-bams-hisat2--featurecounts--optional-salmon">Scenario 3 — 16–32 GB Mac: Low-RAM True Splice-Aware BAMs (<code>HISAT2 + featureCounts</code> + optional <code>Salmon</code>)</h4>
+<pre><code class="lang-bash">caffeinate -i nextflow run main.nf \
+  -profile local_env,mac_32gb \
+  --input my_samplesheet.csv \
+  --aligner salmon_hisat2 \
+  --strandedness auto \
+  --genome_fasta references/GRCh38_gencode_v46/GRCh38.primary_assembly.genome.fa \
+  --transcriptome_fasta references/GRCh38_gencode_v46/gencode.v46.transcripts.fa \
+  --gtf references/GRCh38_gencode_v46/gencode.v46.primary_assembly.annotation.gtf \
+  --outdir results_hisat2 \
+  -resume</code></pre>
+<h4 id="scenario-4--any-mac-16-gb-ultra-fast-quantification-without-bams-salmon-or-experimental-apple-metal-metalkallisto">Scenario 4 — Any Mac (16 GB+): Ultra-Fast Quantification Without BAMs (<code>Salmon</code> or Experimental Apple Metal <code>metalkallisto</code>)</h4>
+<pre><code class="lang-bash"># Stable &amp; ultra-fast (Salmon):
+nextflow run main.nf \
+  -profile local_env,mac_16gb \
+  --input my_samplesheet.csv \
+  --aligner salmon \
+  --transcriptome_fasta references/GRCh38_gencode_v46/gencode.v46.transcripts.fa \
+  --gtf references/GRCh38_gencode_v46/gencode.v46.primary_assembly.annotation.gtf \
+  --outdir results_salmon \
+  -resume
+
+# Experimental Apple Metal GPU pseudoalignment (after running scripts/build_metalkallisto_mac.sh):
+nextflow run main.nf \
+  -profile local_env,mac_32gb \
+  --input my_samplesheet.csv \
+  --aligner metalkallisto \
+  --transcriptome_fasta references/GRCh38_gencode_v46/gencode.v46.transcripts.fa \
+  --gtf references/GRCh38_gencode_v46/gencode.v46.primary_assembly.annotation.gtf \
+  --outdir results_metalkallisto \
+  -resume</code></pre>
+<h4 id="scenario-5--fast-re-run-using-pre-built-indices--adjusting-for-batch-effects--resume">Scenario 5 — Fast Re-Run Using Pre-Built Indices &amp; Adjusting for Batch Effects (<code>-resume</code>)</h4>
+<pre><code class="lang-bash"># Adding batch correction re-runs ONLY PyDESeq2 &amp; the Report in ~30-60 seconds thanks to -resume!
+nextflow run main.nf \
+  -profile local_env,mac_64gb \
+  --input my_samplesheet.csv \
+  --aligner both \
+  --star_index results_star_salmon/indices/star_index \
+  --salmon_index results_star_salmon/indices/salmon_index \
+  --gtf references/GRCh38_gencode_v46/gencode.v46.primary_assembly.annotation.gtf \
+  --de_design &quot;batch+condition&quot; \
+  --de_padj_cutoff 0.05 \
+  --de_lfc_cutoff 1.0 \
+  --outdir results_star_salmon \
+  -resume</code></pre>
+<h3 id="step-c6--inspecting-your-outputs-from-terminal">Step C6 — Inspecting Your Outputs from Terminal</h3>
+<pre><code class="lang-bash"># 1. Open the self-contained Scientific &amp; Reproducibility HTML Report in Safari/Chrome
+open results_star_salmon/report/RNAseq_Analysis_Report.html
+
+# 2. Open the aggregated MultiQC sequencing &amp; alignment report
+open results_star_salmon/multiqc/multiqc_report.html
+
+# 3. View your auto-generated manuscript Methods draft &amp; BibTeX citations
+cat results_star_salmon/report/Methods_Draft.md
+cat results_star_salmon/report/citations.bib
+
+# 4. Inspect top 20 differentially expressed genes
+head -n 21 results_star_salmon/differential_expression/de_results/DE_treated_vs_control.csv | column -t -s,
+
+# 5. Open the folder of editable vector PDF + 300-DPI PNG figures in Finder
+open results_star_salmon/gpu_analytics/gpu_report/
+open results_star_salmon/differential_expression/de_results/</code></pre>
+<hr />
+<h1 id="part-iii--making-sense-of-your-data--publishing-in-nature-methods" class="part-banner">PART III — Making Sense of Your Data &amp; Publishing in <em>Nature Methods</em></h1>
+<p>Regardless of whether you ran <strong>Part I (GUI)</strong> or <strong>Part II (CLI)</strong>, follow this exact checklist before interpreting biology or submitting a manuscript:</p>
+<h3 id="1-pass-all-quantitative-qc-gates-first">1. Pass All Quantitative QC Gates First</h3>
+<ul>
+<li><strong>MultiQC (<code>multiqc_report.html</code>):</strong> Median base quality <strong>≥ Q30</strong>, post-<code>fastp</code> read retention <strong>≥ 85%</strong>, STAR uniquely mapped rate <strong>70–92%</strong> (mammalian poly-A), exonic assignment <strong>60–85%</strong>.</li>
+<li class="sub-item"><em>If exonic assignment is &lt; 20%:</em> Your kit is reverse-stranded — re-run with <code>--strandedness reverse</code> (keeps alignment cached with <code>-resume</code> or updates counting cleanly).</li>
+<li><strong>Library QC (<code>library_qc_panel.png</code>):</strong> Total assigned reads should be comparable across samples (15–50M typical), and median <code>log2(TPM+1)</code> boxplots aligned.</li>
+<li><strong>PCA &amp; Sample Correlation (<code>pca_plot.png</code>, <code>sample_correlation_heatmap.png</code>):</strong> Replicates of the same condition should cluster tightly (<code>r ≥ 0.90</code>). If samples separate by <code>batch</code> instead of <code>condition</code>, re-run with <code>--de_design &quot;batch+condition&quot;</code>.</li>
+</ul>
+<h3 id="2-biological-interpretation--pathway-discovery">2. Biological Interpretation &amp; Pathway Discovery</h3>
+<ul>
+<li>Filter <code>DE_&lt;contrast&gt;.csv</code> using <strong><code>padj &lt; 0.05</code></strong> (Benjamini–Hochberg FDR — never raw <code>pvalue</code>) and <strong><code>|log2FoldChange| ≥ 1.0</code></strong> (or <code>≥ 0.585</code> for 1.5-fold).</li>
+<li>Confirm on <code>ma_plot_*.png</code> that non-significant genes lie symmetrically around <code>0</code>, and on <code>top_variable_genes_heatmap.png</code> that expression shifts are consistent across all replicates.</li>
+<li>Submit filtered up/down gene lists to <strong>g:Profiler</strong> (<code>https://biit.cs.ut.ee/gprofiler/gost</code>), <strong>Reactome</strong> (<code>https://reactome.org</code>), or ranked <strong>GSEA</strong> (using the <code>stat</code> column of <code>DE_*.csv</code>).</li>
+</ul>
+<h3 id="3-nature-methods-submission--attribution-package">3. <em>Nature Methods</em> Submission &amp; Attribution Package</h3>
+<ol>
+<li><strong>Figures:</strong> Import the vector <strong><code>.pdf</code></strong> files from <code>results/gpu_analytics/gpu_report/</code> and <code>results/differential_expression/de_results/</code> into Adobe Illustrator / Inkscape for multi-panel layout.</li>
+<li><strong>Methods &amp; Citations:</strong> Copy <code>results/report/Methods_Draft.md</code> into <em>Materials &amp; Methods</em> and import <code>results/report/citations.bib</code>.</li>
+<li><strong>Full Reproducibility Supplement:</strong> Attach <code>results/report/RNAseq_Analysis_Report.html</code> and <code>results/report/reproducibility_manifest.json</code> (contains every explicit &amp; default CLI flag, captured tool versions, and GENCODE URL/SHA-256 hashes).</li>
+<li><strong>Public Data Deposition:</strong> Deposit raw <code>*.fastq.gz</code> files (with <code>md5 *.fastq.gz &gt; md5sums.txt</code>) plus <code>results/counts/primary_gene_counts.csv</code> and <code>primary_gene_tpm.csv</code> to <strong>NCBI GEO / SRA</strong> (or <strong>ENA / ArrayExpress</strong>) and include the accession number in Data Availability.</li>
+<li><strong>Mandatory Credit:</strong> Credit <strong>Ankur Sharma</strong> (<code>ankurgenomics</code>, <code>ankurs@a-star.edu.sg</code>) per <a href="../LICENSE"><code>LICENSE</code></a> and <a href="../CITATION.cff"><code>CITATION.cff</code></a>.</li>
+</ol>
+<p>For complete QC troubleshooting tables and Reporting Summary checkboxes, also see <a href="SOP_BULK_RNASEQ_APPLE_SILICON.md"><code>docs/SOP_BULK_RNASEQ_APPLE_SILICON.md</code></a>.</p>
+    <div class="footer-license">
+      Copyright &copy; 2026 Ankur Sharma (ankurgenomics, ankurs@a-star.edu.sg) &bull; All Rights Reserved &bull; Authorized Collaborator Distribution Only (Tristen)
+    </div>
+  </div>
+</body>
+</html>

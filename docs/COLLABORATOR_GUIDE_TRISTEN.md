@@ -2,9 +2,8 @@
 
 | Field | Details |
 | :--- | :--- |
-| **Prepared For** | **Tristen** (Authorized Collaborator) |
-| **Author & Pipeline Owner** | **Dr. Ankur Sharma** (`ankurs@a-star.edu.sg` / `https://github.com/ankurgenomics`) |
-| **License & Confidentiality** | **All Rights Reserved — Authorized Collaborator Use Only.** Do not redistribute or share outside this collaboration without written permission from Ankur Sharma. All resulting manuscripts/preprints must credit Ankur Sharma (see `LICENSE` and `CITATION.cff`). |
+| **Prepared For** | **Prof Torsten** (Authorized Collaborator) |
+| **Author & Pipeline Owner** | **Dr. Ankur Sharma** (`ankurs@a-star.edu.sg` / `https://github.com/ankurgenomics`) | |
 | **Hardware Target** | Apple Silicon Mac (M1 / M2 / M3 / M4 / M5 — `arm64`, 16 GB – 512 GB Unified Memory) |
 
 ---
