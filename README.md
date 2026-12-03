@@ -1,6 +1,15 @@
 # Apple Silicon GPU-Focused End-to-End Bulk RNA-seq Pipeline
 
-An end-to-end **Nextflow DSL2** bulk RNA-seq pipeline built specifically for **macOS Apple Silicon (M1 / M2 / M3 / M4 / M5 Pro, Max, and Ultra)**, featuring:
+> **📊 Explore Live Example Outputs & Publication Report Directly on GitHub:**
+> - **Full Illustrated Scientific & Reproducibility Report (with all 8 embedded 300-DPI figures, biological interpretation, exact CLI + all defaults, software versions & GENCODE GRCh38 v46 provenance):** **[`docs/example_report/RNAseq_Analysis_Report.md`](docs/example_report/RNAseq_Analysis_Report.md)** *(and standalone downloadable **[`RNAseq_Analysis_Report.html`](docs/example_report/RNAseq_Analysis_Report.html)**)*
+> - **Ready-to-Paste Manuscript Methods Paragraph:** **[`docs/example_report/Methods_Draft.md`](docs/example_report/Methods_Draft.md)** & **[`citations.bib`](docs/example_report/citations.bib)**
+> - **Zero-Coding Step-by-Step Mac Handbook:** **[`BEGINNER_GUIDE_MAC.md`](BEGINNER_GUIDE_MAC.md)**
+
+| Principal Component Analysis (PCA — 300 DPI) | Labeled Differential Expression Volcano Plot (300 DPI) |
+| :---: | :---: |
+| ![PCA Plot](docs/example_figures/pca_plot.png) | ![Volcano Plot](docs/example_figures/volcano_treated_vs_control.png) |
+
+An end-to-end **Nextflow DSL2** bulk RNA-seq pipeline with a **Galaxy-inspired Point-and-Click Mac GUI** built specifically for **macOS Apple Silicon (M1 / M2 / M3 / M4 / M5 Pro, Max, and Ultra)**, featuring:
 
 - **Selectable Aligners (`--aligner`)**: Choose `both` (**Salmon + STAR + featureCounts**), `salmon` (fastest stable, ~4–8 GB RAM), `metalkallisto` (**⚡ Experimental Apple Metal GPU pseudoalignment** from `pachterlab/kallisto` `metal` branch), `metalkallisto_star`, `star` (splice-aware BAMs, ~32 GB RAM), `hisat2` (low-RAM BAMs ~8 GB for 16–32 GB Macs), or `salmon_hisat2`
 - **No-Code Mac Experience**: Double-click **`Install_On_Mac.command`** once and **`Launch_RNAseq_GUI.command`** anytime — see **[BEGINNER_GUIDE_MAC.md](BEGINNER_GUIDE_MAC.md)** for a complete zero-terminal walkthrough!
