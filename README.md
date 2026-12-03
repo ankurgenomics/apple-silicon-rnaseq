@@ -1,180 +1,136 @@
-# Apple Silicon GPU-Focused End-to-End Bulk RNA-seq Pipeline
+# `apple-silicon-rnaseq`
 
-> **📊 Explore Live Example Outputs & Publication Report Directly on GitHub:**
-> - **Full Illustrated Scientific & Reproducibility Report (with all 8 embedded 300-DPI figures, biological interpretation, exact CLI + all defaults, software versions & GENCODE GRCh38 v46 provenance):** **[`docs/example_report/RNAseq_Analysis_Report.md`](docs/example_report/RNAseq_Analysis_Report.md)** *(and standalone downloadable **[`RNAseq_Analysis_Report.html`](docs/example_report/RNAseq_Analysis_Report.html)**)*
-> - **Ready-to-Paste Manuscript Methods Paragraph:** **[`docs/example_report/Methods_Draft.md`](docs/example_report/Methods_Draft.md)** & **[`citations.bib`](docs/example_report/citations.bib)**
-> - **Zero-Coding Step-by-Step Mac Handbook:** **[`BEGINNER_GUIDE_MAC.md`](BEGINNER_GUIDE_MAC.md)**
+[![Nextflow](https://img.shields.io/badge/Nextflow-DSL2%20%E2%89%A524.04-23aa62.svg)](https://www.nextflow.io/)
+[![Platform](https://img.shields.io/badge/Platform-macOS%20Apple%20Silicon%20(arm64)-000000.svg)](https://support.apple.com/en-us/116943)
+[![GPU](https://img.shields.io/badge/Apple%20GPU-Metal%20%7C%20MLX%20%7C%20MPS-0072b2.svg)](https://github.com/ml-explore/mlx)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-| Principal Component Analysis (PCA — 300 DPI) | Labeled Differential Expression Volcano Plot (300 DPI) |
+**An end-to-end, reproducible bulk RNA-seq Nextflow DSL2 pipeline and Galaxy-inspired local GUI engineered natively for macOS Apple Silicon (M1 / M2 / M3 / M4 / M5 Pro, Max, and Ultra).**
+
+Designed so collaborators only need to supply raw `.fastq.gz` files to generate **journal-ready 300-DPI PNG + vector PDF figures**, a **self-contained scientific HTML report**, a **manuscript Methods draft (`Methods_Draft.md`)**, **BibTeX citations (`citations.bib`)**, and a **byte-level reproducibility manifest** capturing every explicit and default parameter, software version, and reference database provenance.
+
+---
+
+## Live Example Outputs & Collaborator SOP
+
+| Resource | Description |
+| :--- | :--- |
+| **[Standard Operating Procedure (SOP)](docs/SOP_BULK_RNASEQ_APPLE_SILICON.md)** | Send-ready collaborator guide: exact steps from `.fastq.gz` files to *Nature Methods*-grade figures, interpretation, and GEO/SRA submission |
+| **[Example Illustrated Report (Markdown)](docs/example_report/RNAseq_Analysis_Report.md)** | Complete 20,000-gene × 12-sample analysis rendered directly on GitHub with all 8 figures, interpretation, exact CLI, versions & GENCODE GRCh38 v46 provenance |
+| **[Example Self-Contained HTML Report](docs/example_report/RNAseq_Analysis_Report.html)** | Single-file HTML report with base64-embedded 300-DPI figures (download & open in any browser) |
+| **[Manuscript Methods Draft](docs/example_report/Methods_Draft.md)** & **[BibTeX](docs/example_report/citations.bib)** | Ready-to-paste *Materials & Methods* paragraph and bibliography generated automatically for every run |
+| **[Reproducibility Manifest](docs/example_report/reproducibility_manifest.json)** | Machine-readable audit of all explicit + default parameters, captured software versions, and SHA-256 reference checksums |
+
+| Principal Component Analysis (300 DPI) | Labeled Volcano Plot — PyDESeq2 (300 DPI) |
 | :---: | :---: |
 | ![PCA Plot](docs/example_figures/pca_plot.png) | ![Volcano Plot](docs/example_figures/volcano_treated_vs_control.png) |
 
-An end-to-end **Nextflow DSL2** bulk RNA-seq pipeline with a **Galaxy-inspired Point-and-Click Mac GUI** built specifically for **macOS Apple Silicon (M1 / M2 / M3 / M4 / M5 Pro, Max, and Ultra)**, featuring:
+---
 
-- **Selectable Aligners (`--aligner`)**: Choose `both` (**Salmon + STAR + featureCounts**), `salmon` (fastest stable, ~4–8 GB RAM), `metalkallisto` (**⚡ Experimental Apple Metal GPU pseudoalignment** from `pachterlab/kallisto` `metal` branch), `metalkallisto_star`, `star` (splice-aware BAMs, ~32 GB RAM), `hisat2` (low-RAM BAMs ~8 GB for 16–32 GB Macs), or `salmon_hisat2`
-- **No-Code Mac Experience**: Double-click **`Install_On_Mac.command`** once and **`Launch_RNAseq_GUI.command`** anytime — see **[BEGINNER_GUIDE_MAC.md](BEGINNER_GUIDE_MAC.md)** for a complete zero-terminal walkthrough!
-- **Apple Silicon True-STAR Turbo Speedups**:
-  - **C++ `falco`** (`--qc_tool auto`) drop-in replacement for Java FastQC (**5–10× faster QC**)
-  - **`rapidgzip -dc`** (`--star_decompressor auto`) true multi-core parallel `.fastq.gz` decompression (**2–4× faster STAR I/O**)
-  - **Streamed `STAR BAM_Unsorted | samtools sort --write-index`** (`--star_stream_samtools_sort true`, `libdeflate`-accelerated, single-pass `.bam` + `.bai` with level-1 compression — **25–50% faster sorting & indexing**)
-  - **Zero-cost `STAR --quantMode GeneCounts`** (with optional `--skip_featurecounts true` to eliminate the second BAM read pass)
-  - **Chip-tuned native STAR builder** (`scripts/build_star_native_mac.sh` with `clang++ -O3 -mcpu=native` — **10–20% faster core mapping**) + Performance (P) core thread pinning & `--star_max_forks 1` Unified RAM caching
-- **Explicit Unified Memory & Apple GPU utilization controls** (`--max_cpus`, `--max_memory`, `--gpu_memory_fraction`, `--gpu_memory_limit_gb`, plus ready-to-use Mac RAM tier presets)
-- **Apple Metal GPU Acceleration** via **Apple MLX** and **PyTorch MPS** for downstream matrix normalization, variance selection, SVD/PCA, and sample correlation analytics
-- **Point-and-Click Local GUI Launcher** (Streamlit) with **hardware-aware `?` hover tooltips** showing what each option does and whether it is recommended for your specific Mac's RAM/CPU/GPU
+## Pipeline Architecture
+
+```mermaid
+flowchart LR
+    A["Raw FASTQ.gz"] --> B["C++ falco / FastQC"]
+    A --> C["fastp Trimming"]
+    C --> D["Trimmed QC"]
+    C --> E1["STAR Turbo (rapidgzip + streamed samtools sort --write-index + GeneCounts)"]
+    C --> E2["HISAT2 (Low-RAM ~8 GB BAM)"]
+    C --> E3["Salmon (Native ARM64)"]
+    C --> E4["MetalKallisto (Apple Metal GPU)"]
+    E1 --> F["featureCounts (optional)"]
+    E2 --> F
+    E1 --> G["Unified Gene Count & TPM Merger"]
+    E3 --> G
+    E4 --> G
+    F --> G
+    G --> H["PyDESeq2 DE (Volcano + MA)"]
+    G --> I["Apple MLX / MPS GPU Analytics (PCA, Scree, QC, Clustermaps)"]
+    H --> J["Self-Contained HTML/MD Report + Methods_Draft.md + citations.bib"]
+    I --> J
+    B & C & D & E1 & E2 & E3 & E4 & F --> K["MultiQC Report"]
+```
 
 ---
 
-## Why Not NVIDIA Parabricks on Mac? (Architecture Overview)
+## Key Technical Capabilities
 
-NVIDIA Parabricks depends strictly on **CUDA** and cannot run on macOS. Because Apple Silicon uses a **Unified Memory Architecture (UMA)** shared between CPU and Metal GPU, this pipeline uses the fastest native Apple Silicon strategy for each stage:
+### 1. Apple Silicon True-STAR Turbo Acceleration
+Because NVIDIA Parabricks is CUDA-only and Docker/Podman on macOS runs inside a Linux VM without Apple Metal GPU access, this pipeline runs natively on `osx-arm64` Conda/Mamba + `uv` and eliminates the five primary macOS RNA-seq bottlenecks:
+- **C++ `falco` QC (`--qc_tool auto`)**: 5–10× faster MultiQC-compatible drop-in replacement for Java `FastQC`.
+- **Parallel `rapidgzip -dc` (`--star_decompressor auto`)**: True multi-core decompression of standard `.fastq.gz` files (2–4× faster STAR I/O than single-threaded `gunzip`/`pigz -dc`).
+- **Streamed `STAR BAM_Unsorted | samtools sort --write-index` (`--star_stream_samtools_sort true`)**: Single-pass `libdeflate`-accelerated BAM coordinate sorting and `.bai` indexing with level-1 compression (25–50% faster than STAR's internal sorter + separate indexing).
+- **Zero-cost `STAR --quantMode GeneCounts`**: Counts genes during alignment at ~0% overhead (with optional `--skip_featurecounts true` to eliminate a second full BAM read pass).
+- **Chip-tuned native STAR (`scripts/build_star_native_mac.sh`)**: Optional `clang++ -O3 -mcpu=native` build tailored to M1–M5 microarchitectures, paired with Performance (P) core thread pinning and sequential Unified RAM page-cache scheduling (`--star_max_forks 1`).
 
-| Stage | Tool(s) | Acceleration on Apple Silicon |
-| :--- | :--- | :--- |
-| **Raw & Trimmed QC** | `FastQC`, `fastp`, `MultiQC` | Native `osx-arm64` multi-threaded CPU |
-| **Fast Quantification** | `Salmon` (quasi-mapping) | Native `osx-arm64` multi-threading + high-bandwidth Unified RAM |
-| **Splice-Aware Alignment** | `STAR` + `Samtools` + `featureCounts` | Native `osx-arm64` + Unified RAM (`maxForks = 1` prevents RAM oversubscription) |
-| **Differential Expression** | `PyDESeq2` | Multi-threaded Python DESeq2 + Volcano plots |
-| **Downstream Analytics** | `MLX` / `PyTorch MPS` (`bin/gpu_rnaseq_analytics.py`) | **Apple Metal GPU** (zero-copy Unified Memory + strict memory cap) |
+### 2. Seven Selectable Aligner Modes (`--aligner`)
+| Mode | Engine(s) | Typical RAM (Human) | Best Use Case |
+| :--- | :--- | :---: | :--- |
+| `both` *(default)* | Salmon + STAR Turbo + featureCounts | ~32–36 GB | Comprehensive analysis (splice-aware BAMs + isoform TPMs) on ≥48–64 GB Macs |
+| `star` | STAR Turbo + GeneCounts / featureCounts | ~32–36 GB | Fastest true base-level splice-aware genome alignment on ≥48–64 GB Macs |
+| `hisat2` | HISAT2 + featureCounts | **~8 GB** | True splice-aware BAMs on **16–32 GB Macs** without SSD swap |
+| `salmon_hisat2` | Salmon + HISAT2 + featureCounts | **~8 GB** | Fast transcript quantification + low-RAM BAMs on 16–32 GB Macs |
+| `salmon` | Salmon (`osx-arm64`) | **~4–8 GB** | Fastest stable gene/transcript DE when BAMs are not required (5–15× faster) |
+| `metalkallisto` | Apple Metal GPU `metalkallisto` *(experimental)* | **~4–8 GB** | Native Apple Metal GPU pseudoalignment (`pachterlab/kallisto` `metal` branch; falls back to CPU `kallisto`) |
+| `metalkallisto_star` | MetalKallisto + STAR Turbo | ~32–36 GB | Metal GPU quantification + STAR BAMs |
 
-> **Why Native Conda/Mamba instead of Docker?**
-> Docker/Podman on macOS runs inside a Linux VM and **cannot access Apple's Metal GPU**. Running natively in `osx-arm64` Conda/Mamba + `uv` unlocks both native ARM64 speed and direct Metal GPU access.
+### 3. Explicit Unified Memory & Apple GPU Controls
+- **CLI & GUI Sliders:** `--max_cpus`, `--max_memory`, `--gpu_enabled`, `--gpu_backend` (`auto`/`mlx`/`mps`/`cpu`), `--gpu_memory_fraction`, `--gpu_memory_limit_gb`, and `--gpu_max_forks`.
+- **Hardware Tier Profiles (`conf/mac_profiles.config`):** `mac_16gb`, `mac_32gb`, `mac_48gb`, `mac_64gb`, `mac_128gb`, and `mac_studio_ultra`.
+- **macOS Metal Wired Limit Utility:** `bash bin/mac_gpu_config.sh --info` / `sudo bash bin/mac_gpu_config.sh --set-gb <GB>`.
 
-### Can Alignment Itself Run on Apple GPUs? (Best Speed Options Today)
-
-There is currently **no production-ready Metal GPU port of STAR or Salmon** (NVIDIA Parabricks `rna_fq2bam` and GPU minimap2 ports like `mm2-ax` are CUDA/ROCm-only). Short-read suffix-array alignment is heavily branch- and random-memory-bound, so GPUs only beat CPUs when heavily rewritten around coalesced memory kernels.
-
-To get the **fastest possible alignment on Apple Silicon today**:
-1. **Use `--aligner salmon` when BAM files aren't required (5–15× faster):** Quasi-mapping runs natively on ARM64 P-cores over Apple's high-bandwidth Unified Memory (400–800 GB/s on Max/Ultra) and quantifies ~30M paired-end reads in 1–2 minutes.
-2. **Avoid Rosetta 2 / x86_64 Docker (2–3× speedup):** Always use the native `osx-arm64` Conda/Mamba environment (`scripts/setup_mac.sh`) so `STAR`, `salmon`, `fastp`, and `featureCounts` leverage ARM64 NEON SIMD instructions.
-3. **Keep the STAR index warm in Unified Memory across batches:** On 64 GB+ Macs, macOS Unified Memory caches the ~30 GB STAR genome index in RAM (OS page cache) automatically between sequential samples, eliminating disk reload bottlenecks.
-4. **Long-read / Direct RNA-seq (ONT):** If you later add Oxford Nanopore sequencing, **Dorado** *does* natively accelerate basecalling on Apple Metal GPUs, paired with ARM64 NEON `minimap2 -x splice`.
-5. **Custom Metal GPU Acceleration (R&D path):** For developers building custom aligners on Apple Silicon, the most promising GPU-offloadable kernels are **WFA2 (Wavefront Alignment)** and **Smith-Waterman** gapped extension via Metal Compute Shaders, taking advantage of zero-copy Unified Memory.
+### 4. Galaxy-Inspired Local GUI (`app/gui_launcher.py`)
+- Double-click macOS Finder launchers (`Install_On_Mac.command`, `Launch_RNAseq_GUI.command`) — zero terminal usage required.
+- Auto-detects Mac RAM, P/E cores, and Metal/MLX status; every widget displays hardware-aware `?` hover tooltips indicating recommended settings for that specific laptop.
+- Automated `.fastq.gz` folder scanner (`scripts/auto_samplesheet.py`) and one-click GENCODE reference downloader (`scripts/download_reference.sh`).
+- Left-sidebar **Run History & `(i)` Provenance Inspector**, **Interactive DE Gene Filter**, **Tool Help & Citations Tab**, and 1-click **Publication Bundle Downloads** (`HTML Report`, `Methods_Draft.md`, `citations.bib`, `reproducibility_manifest.json`).
 
 ---
 
-## Quick Start on Your Mac
+## Quickstart
 
-### 1. One-Command Environment Setup
-Install [Miniforge (Apple Silicon)](https://github.com/conda-forge/miniforge) if you don't already have Conda/Mamba (`brew install --cask miniforge`), then run:
+### Track A — Point-and-Click GUI (Recommended for Collaborators)
+1. Download or clone this repository on your Apple Silicon Mac.
+2. Double-click **`Install_On_Mac.command`** once (automatically installs Miniforge if absent + native `osx-arm64` tools + Apple MLX/MPS + GUI).
+3. Double-click **`Launch_RNAseq_GUI.command`** to open the browser interface at `http://localhost:8501`.
+4. Follow **[`docs/SOP_BULK_RNASEQ_APPLE_SILICON.md`](docs/SOP_BULK_RNASEQ_APPLE_SILICON.md)** for exact end-to-end steps from raw `.fastq.gz` files to publication.
 
+### Track B — Command Line (Nextflow CLI)
 ```bash
+# 1. One-time environment installation
 bash scripts/setup_mac.sh
 conda activate apple-rnaseq
-```
 
-### 2. Optional: Verify Apple Metal GPU Immediately (Synthetic Smoke Test)
-```bash
-python3 scripts/test_downstream_local.py
-```
-Check `test_gpu_smoke/gpu_report/gpu_telemetry.json` to confirm `"active_backend": "mlx"` (or `"mps"`) and see your configured GPU memory cap.
+# 2. Download matched reference genome & GTF (Human GRCh38.p14 GENCODE v46 or Mouse GRCm39 vM35)
+bash scripts/download_reference.sh human
 
-### 3. Option A — Launch the Point-and-Click GUI (Recommended)
-```bash
-conda activate apple-rnaseq
-bash scripts/launch_gui.sh
-```
-This opens a local browser UI where you can:
-- Inspect your Mac's CPU cores, Unified Memory, and Metal GPU status
-- Set **CPU threads**, **Max Unified RAM (GB)**, **GPU Backend (`auto`/`mlx`/`mps`/`cpu`)**, and **GPU Memory Fraction (10%–90%)** with sliders
-- Choose **Both (Salmon + STAR + featureCounts)**, **Salmon only**, or **STAR + featureCounts**
-- Launch Nextflow with live logs and view all generated plots & DE tables in the browser
+# 3. Auto-generate samplesheet from any folder of .fastq.gz files
+python3 scripts/auto_samplesheet.py --fastq-dir /path/to/fastq --output samplesheet.csv
 
-### 4. Option B — Run via Nextflow CLI
-```bash
-conda activate apple-rnaseq
-
+# 4. Run end-to-end pipeline (example: 64 GB Apple Silicon Mac, STAR Turbo + Salmon)
 nextflow run main.nf \
   -profile local_env,mac_64gb \
-  --input assets/samplesheet.example.csv \
+  --input samplesheet.csv \
   --aligner both \
-  --genome_fasta /path/to/genome.fa \
-  --transcriptome_fasta /path/to/transcripts.fa \
-  --gtf /path/to/genes.gtf \
-  --max_cpus 12 \
-  --max_memory 54.GB \
-  --gpu_enabled true \
-  --gpu_backend auto \
-  --gpu_memory_fraction 0.70 \
+  --genome_fasta references/GRCh38_gencode_v46/GRCh38.primary_assembly.genome.fa \
+  --transcriptome_fasta references/GRCh38_gencode_v46/gencode.v46.transcripts.fa \
+  --gtf references/GRCh38_gencode_v46/gencode.v46.primary_assembly.annotation.gtf \
+  --reference_species "Homo sapiens" \
+  --reference_build "GRCh38.p14" \
+  --reference_source "GENCODE" \
+  --reference_release "Release 46" \
+  --reference_download_url "https://www.gencodegenes.org/human/release_46.html" \
   --outdir results \
   -resume
 ```
 
-*(If you already have pre-built indices, pass `--salmon_index /path/to/salmon_idx --star_index /path/to/star_idx` instead of FASTAs to skip index building.)*
+*(Pass `--star_index`, `--salmon_index`, `--hisat2_index`, or `--kallisto_index` on subsequent runs to reuse pre-built indices.)*
 
 ---
 
-## Controlling Shared Unified Memory & GPU Allocation
+## Publication-Ready Figures & Measured Benchmarks
 
-### Hardware Tier Profiles (`conf/mac_profiles.config`)
-Combine `-profile local_env,<tier>` with any custom overrides:
-
-| Profile | Target Mac RAM | `--max_cpus` | `--max_memory` | `--gpu_memory_fraction` | Hard GPU Cap |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| `mac_16gb` | 16 GB *(use `--aligner salmon`)* | 6 | `12.GB` | `0.50` | `8 GB` |
-| `mac_32gb` | 32–36 GB | 8 | `26.GB` | `0.60` | `18 GB` |
-| `mac_48gb` | 48 GB | 10 | `40.GB` | `0.65` | `28 GB` |
-| `mac_64gb` | 64 GB *(recommended for Human STAR)* | 12 | `54.GB` | `0.70` | `40 GB` |
-| `mac_128gb` | 128 GB (Max / Ultra) | 16 | `112.GB` | `0.75` | `88 GB` |
-| `mac_studio_ultra` | 192 GB – 512 GB | 24 | `176.GB` | `0.80` | `140 GB` |
-
-### System-Level macOS Metal GPU Ceiling (`bin/mac_gpu_config.sh`)
-macOS defaults the Metal GPU wired memory ceiling to ~65–75% of total RAM. Use the included helper script to inspect or safely adjust it:
-
-```bash
-# Inspect Mac CPU, Unified RAM, and current Metal wired limit
-bash bin/mac_gpu_config.sh --info
-
-# Temporarily raise/set Metal GPU ceiling to 52 GB (e.g., on a 64 GB Mac)
-sudo bash bin/mac_gpu_config.sh --set-gb 52
-
-# Reset back to macOS default
-sudo bash bin/mac_gpu_config.sh --reset
-```
-
----
-
-## Output Directory Structure
-
-```text
-results/
-├── qc/
-│   ├── fastqc/                    # Raw & trimmed FastQC HTML/ZIP reports
-│   └── fastp/                     # Trimming JSON/HTML reports
-├── quant/
-│   ├── salmon/                    # Per-sample Salmon quant.sf directories
-│   └── featurecounts/             # Subread featureCounts gene matrix & summary
-├── align/
-│   └── star/                      # Sorted BAMs, .bai indices, flagstat, SJ.out.tab
-├── counts/
-│   ├── primary_gene_counts.csv    # Primary merged raw gene counts
-│   ├── primary_gene_tpm.csv       # Primary merged gene TPMs
-│   ├── salmon_gene_counts.csv     # Salmon gene-level counts (when Salmon enabled)
-│   └── star_fc_gene_counts.csv    # STAR+featureCounts gene counts (when STAR enabled)
-├── differential_expression/
-│   └── de_results/                # PyDESeq2 DE_*.csv tables, normalized counts, volcano plots
-├── gpu_analytics/
-│   └── gpu_report/                # 300-DPI PNG + vector PDF PCA, Scree, Library QC, Correlation & Top-50 heatmaps + gpu_telemetry.json
-├── report/
-│   ├── RNAseq_Analysis_Report.html # Self-contained report with embedded 300-DPI figures, interpretation, exact CLI + versions + DB provenance
-│   ├── RNAseq_Analysis_Report.md   # Markdown version of the full scientific & reproducibility report
-│   ├── Methods_Draft.md            # Ready-to-paste manuscript Materials & Methods paragraph
-│   ├── citations.bib               # BibTeX citations for every tool used in the run
-│   └── reproducibility_manifest.json
-├── multiqc/
-│   └── multiqc_report.html        # Combined QC & alignment report
-└── pipeline_info/                 # Nextflow execution timeline, trace, report & DAG
-```
-
----
-
-## Example Publication-Ready Figures (300 DPI PNG + Vector PDF)
-
-Every run automatically produces journal-ready 300-DPI PNG and vector PDF figures embedded inside `results/report/RNAseq_Analysis_Report.html`:
-
-| Principal Component Analysis (PCA) | Labeled Volcano Plot (PyDESeq2) |
-| :---: | :---: |
-| ![PCA Plot](docs/example_figures/pca_plot.png) | ![Volcano Plot](docs/example_figures/volcano_treated_vs_control.png) |
+All figures below are generated automatically at **300 DPI PNG + vector PDF** (benchmarked on a 20,000-gene × 12-sample dataset; full downstream merge + PyDESeq2 + 5 plots + self-contained HTML report completes in **~48.7 s**):
 
 | Library Size & Expression Distribution QC | MA Plot (Expression vs. Fold Change) |
 | :---: | :---: |
@@ -184,7 +140,47 @@ Every run automatically produces journal-ready 300-DPI PNG and vector PDF figure
 | :---: | :---: |
 | ![Sample Correlation](docs/example_figures/sample_correlation_heatmap.png) | ![Top 50 Heatmap](docs/example_figures/top_variable_genes_heatmap.png) |
 
-| PCA Scree & Cumulative Variance | Measured Downstream Benchmark Timings (20k Genes × 12 Samples) |
+| PCA Scree & Cumulative Variance | Measured Downstream Execution Timings |
 | :---: | :---: |
 | ![PCA Scree](docs/example_figures/pca_scree.png) | ![Step Timings](docs/example_figures/step_timings.png) |
 
+---
+
+## Repository Structure
+
+```text
+apple-silicon-rnaseq/
+├── main.nf                              # Nextflow DSL2 pipeline orchestrator
+├── nextflow.config                      # Core parameters, GPU/UMA controls, reporting
+├── conf/                                # base.config & mac_profiles.config (16 GB – 512 GB tiers)
+├── modules/local/                       # Modular DSL2 processes (falco/FastQC, fastp, STAR, HISAT2, Salmon, MetalKallisto, featureCounts, PyDESeq2, MLX GPU, Report, MultiQC)
+├── bin/                                 # merge_counts.py, run_pydeseq2.py, gpu_rnaseq_analytics.py, generate_report.py, mac_gpu_config.sh
+├── app/gui_launcher.py                  # Galaxy-inspired Streamlit GUI launcher
+├── scripts/                             # setup_mac.sh, auto_samplesheet.py, download_reference.sh, build_star_native_mac.sh, build_metalkallisto_mac.sh
+├── env/                                 # environment-osx-arm64.yml & requirements-gpu-mac.txt
+├── docs/
+│   ├── SOP_BULK_RNASEQ_APPLE_SILICON.md # Collaborator Standard Operating Procedure (Nature Methods aligned)
+│   ├── example_report/                  # Live sample HTML/MD report, Methods_Draft.md, citations.bib, manifest
+│   └── example_figures/                 # 300-DPI sample figures
+├── tests/test_pipeline.py               # Automated end-to-end integration test suite
+├── Install_On_Mac.command               # Double-click macOS installer
+├── Launch_RNAseq_GUI.command            # Double-click macOS GUI launcher
+├── CITATION.cff                         # GitHub Citation File Format metadata
+├── CHANGELOG.md                         # Release history
+└── LICENSE                              # MIT License
+```
+
+---
+
+## Verification & Testing
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 scripts/test_downstream_local.py
+```
+
+Continuous Integration runs automatically on `macos-latest` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+## Citation & License
+
+Released under the [MIT License](LICENSE). See [`CITATION.cff`](CITATION.cff) or use the auto-generated `results/report/Methods_Draft.md` and `results/report/citations.bib` produced by every pipeline run.

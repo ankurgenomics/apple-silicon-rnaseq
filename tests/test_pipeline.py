@@ -385,6 +385,37 @@ class TestPipelineEndToEnd(unittest.TestCase):
         self.assertEqual(r64["aligner"], "both")
         self.assertEqual(r64["gpu_backend"], "mlx")
 
+    def test_6_auto_samplesheet_discovery(self):
+        fq_dir = self.tmp / "raw_fastqs"
+        fq_dir.mkdir()
+        for fname in [
+            "CTRL_1_S1_L001_R1_001.fastq.gz",
+            "CTRL_1_S1_L001_R2_001.fastq.gz",
+            "TREAT_1_1.fq.gz",
+            "TREAT_1_2.fq.gz",
+            "SINGLE_2.fastq.gz",
+        ]:
+            (fq_dir / fname).write_bytes(b"")
+
+        out_csv = self.tmp / "discovered_samplesheet.csv"
+        subprocess.run(
+            [
+                sys.executable,
+                str(PROJECT_ROOT / "scripts" / "auto_samplesheet.py"),
+                "--fastq-dir", str(fq_dir),
+                "--output", str(out_csv),
+            ],
+            check=True,
+        )
+        df = pd.read_csv(out_csv).set_index("sample")
+        self.assertEqual(len(df), 3)
+        self.assertEqual(df.loc["CTRL_1", "condition"], "CTRL")
+        self.assertTrue(str(df.loc["CTRL_1", "fastq_2"]).endswith("R2_001.fastq.gz"))
+        self.assertEqual(df.loc["TREAT_1", "condition"], "TREAT")
+        self.assertTrue(str(df.loc["TREAT_1", "fastq_2"]).endswith("_2.fq.gz"))
+        self.assertEqual(df.loc["SINGLE_2", "condition"], "SINGLE")
+        self.assertTrue(pd.isna(df.loc["SINGLE_2", "fastq_2"]) or str(df.loc["SINGLE_2", "fastq_2"]) == "")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -324,13 +324,37 @@ def main():
                 ),
             )
 
-            st.markdown("**Samplesheet CSV (Drag & Drop OR Paste File Path)**")
+            st.markdown("**Samplesheet CSV (Auto-Scan FASTQ Folder, Drag & Drop, OR Paste Path)**")
+            with st.expander("📂 Auto-Generate Samplesheet from a Folder of .fastq.gz Files", expanded=False):
+                fq_folder = st.text_input(
+                    "Path to Folder Containing .fastq.gz Files",
+                    value="",
+                    placeholder="/Users/yourname/data/fastq",
+                    help="Paste the folder path containing your raw Illumina .fastq.gz files. Paired-end (_R1/_R2 or _1/_2) and single-end files are detected automatically.",
+                )
+                if st.button("⚡ Scan Folder & Generate Samplesheet"):
+                    if fq_folder.strip():
+                        auto_ss_out = PROJECT_ROOT / "assets" / "auto_samplesheet.csv"
+                        res_scan = subprocess.run(
+                            [sys.executable, str(PROJECT_ROOT / "scripts" / "auto_samplesheet.py"), "--fastq-dir", fq_folder.strip(), "--output", str(auto_ss_out)],
+                            capture_output=True,
+                            text=True,
+                        )
+                        if res_scan.returncode == 0:
+                            st.session_state["auto_ss_path"] = str(auto_ss_out)
+                            st.success(f"Generated samplesheet: `{auto_ss_out}`")
+                            st.code(res_scan.stdout)
+                        else:
+                            st.error(res_scan.stderr or res_scan.stdout)
+                    else:
+                        st.warning("Enter a folder path containing .fastq.gz files first.")
+
             uploaded_ss = st.file_uploader(
                 "Upload samplesheet.csv (optional — saves into workspace automatically)",
                 type=["csv"],
-                help="No terminal needed! Upload a CSV with columns: `sample,fastq_1,fastq_2,condition,batch`.",
+                help="Upload a CSV with columns: `sample,fastq_1,fastq_2,condition,batch`.",
             )
-            default_ss = str(PROJECT_ROOT / "assets" / "samplesheet.example.csv")
+            default_ss = st.session_state.get("auto_ss_path", str(PROJECT_ROOT / "assets" / "samplesheet.example.csv"))
             if uploaded_ss is not None:
                 saved_ss = PROJECT_ROOT / "assets" / "uploaded_samplesheet.csv"
                 saved_ss.write_bytes(uploaded_ss.getvalue())
@@ -884,6 +908,28 @@ def main():
     # TAB 3: Mac GPU Setup, MetalKallisto Builder & One-Click Smoke Test
     # =========================================================================
     with tab_setup:
+        st.markdown("---")
+        st.subheader("0. Automated Reference Genome Downloader (GENCODE)")
+        st.write("Downloads and decompresses matched Genome FASTA, Transcriptome FASTA, and Primary GTF directly into `references/`.")
+        r_c1, r_c2 = st.columns(2)
+        with r_c1:
+            if st.button("Download Human GRCh38.p14 (GENCODE v46)", use_container_width=True, disabled=(hw["os"] != "Darwin")):
+                res_dl = subprocess.run(["bash", str(PROJECT_ROOT / "scripts" / "download_reference.sh"), "human"], capture_output=True, text=True)
+                if res_dl.returncode == 0:
+                    st.success("Human GRCh38.p14 (GENCODE v46) ready in `references/GRCh38_gencode_v46/`!")
+                    st.code(res_dl.stdout[-1500:])
+                else:
+                    st.error(res_dl.stderr or res_dl.stdout)
+        with r_c2:
+            if st.button("Download Mouse GRCm39 (GENCODE vM35)", use_container_width=True, disabled=(hw["os"] != "Darwin")):
+                res_dl = subprocess.run(["bash", str(PROJECT_ROOT / "scripts" / "download_reference.sh"), "mouse"], capture_output=True, text=True)
+                if res_dl.returncode == 0:
+                    st.success("Mouse GRCm39 (GENCODE vM35) ready in `references/GRCm39_gencode_vM35/`!")
+                    st.code(res_dl.stdout[-1500:])
+                else:
+                    st.error(res_dl.stderr or res_dl.stdout)
+
+        st.markdown("---")
         st.subheader("1. Quick Self-Test (Verify Your Mac GPU in 5 Seconds)")
         st.write("Generates a synthetic 20,000-gene × 12-sample RNA-seq dataset and runs Apple MLX/MPS GPU PCA & heatmaps.")
         if st.button("🧪 Run Quick 20,000-Gene GPU Smoke Test", use_container_width=True):
@@ -965,7 +1011,7 @@ def main():
             - **Inspect hardware & ceiling:** `bash bin/mac_gpu_config.sh --info`
             - **Temporarily adjust ceiling (e.g., 52 GB on a 64 GB Mac):** `sudo bash bin/mac_gpu_config.sh --set-gb 52`
             - **Reset to default:** `sudo bash bin/mac_gpu_config.sh --reset`
-            - Full step-by-step non-coder walkthrough: see **`BEGINNER_GUIDE_MAC.md`** in the repository root.
+            - Complete collaborator Standard Operating Procedure (installation through *Nature Methods* publication): see **`docs/SOP_BULK_RNASEQ_APPLE_SILICON.md`**.
             """
         )
 

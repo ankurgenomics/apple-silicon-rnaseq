@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "apple-silicon-rnaseq: End-to-End Bulk RNA-seq Pipeline for Apple Silicon Unified Memory & Metal GPU"
+message: "If you use this software in a scientific publication, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: "Sharma"
+    given-names: "Ankur"
+    email: "ankurs@a-star.edu.sg"
+repository-code: "https://github.com/ankurgenomics/apple-silicon-rnaseq"
+url: "https://github.com/ankurgenomics/apple-silicon-rnaseq"
+license: MIT
+version: 1.0.0
+date-released: "2026-12-03"
+keywords:
+  - RNA-seq
+  - Nextflow
+  - Apple Silicon
+  - Metal GPU
+  - MLX
+  - STAR
+  - Salmon
+  - PyDESeq2
+  - bioinformatics
+  - reproducibility
