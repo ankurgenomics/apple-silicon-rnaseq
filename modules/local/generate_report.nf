@@ -12,8 +12,10 @@ process GENERATE_REPORT {
     val  params_json_str
 
     output:
-    path "RNAseq_Analysis_Report.html",  emit: html
-    path "RNAseq_Analysis_Report.md",    emit: markdown
+    path "RNAseq_Analysis_Report.html",   emit: html
+    path "RNAseq_Analysis_Report.md",     emit: markdown
+    path "Methods_Draft.md",              emit: methods
+    path "citations.bib",                 emit: bibtex
     path "reproducibility_manifest.json", emit: manifest
 
     script:

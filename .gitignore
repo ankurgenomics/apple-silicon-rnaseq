@@ -1,5 +1,6 @@
 # Nextflow runtime & cache
 .nextflow*
+.run_history.json
 work/
 results/
 test_gpu_smoke/

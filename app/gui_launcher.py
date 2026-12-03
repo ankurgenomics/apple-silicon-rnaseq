@@ -4,6 +4,7 @@ Apple Silicon GPU-Focused Bulk RNA-seq Pipeline — Point-and-Click GUI Launcher
 Run with: streamlit run app/gui_launcher.py (or double-click Launch_RNAseq_GUI.command on Mac)
 """
 
+import datetime
 import json
 import os
 import platform
@@ -11,12 +12,29 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+HISTORY_FILE = PROJECT_ROOT / ".run_history.json"
+
+
+def load_run_history() -> list:
+    if HISTORY_FILE.exists():
+        try:
+            return json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            return []
+    return []
+
+
+def append_run_history(entry: dict):
+    hist = load_run_history()
+    hist.insert(0, entry)
+    HISTORY_FILE.write_text(json.dumps(hist[:30], indent=2), encoding="utf-8")
 
 
 def detect_hardware() -> dict:
@@ -192,6 +210,25 @@ def main():
     rec = hardware_recommendations(hw)
 
     # =========================================================================
+    # Galaxy-Style Left Sidebar: Run History & (i) Job Provenance Inspector
+    # =========================================================================
+    with st.sidebar:
+        st.header("📜 Run History (Galaxy-Style)")
+        st.caption("Tracks every pipeline run, exact parameters, status, and output location for full reproducibility.")
+        history = load_run_history()
+        if not history:
+            st.info("No runs recorded yet. Launch a run to populate your reproducible job history.")
+        else:
+            for idx, item in enumerate(history[:12]):
+                icon = "✅" if item.get("status") == "SUCCESS" else "❌"
+                label = f"{icon} #{len(history) - idx} | {item.get('aligner', '?')} | {item.get('timestamp', '')}"
+                with st.expander(label, expanded=(idx == 0)):
+                    st.write(f"**Status:** `{item.get('status')}` ({item.get('duration_sec', '?')} s)")
+                    st.write(f"**Output Dir:** `{item.get('outdir', '')}`")
+                    st.write(f"**Reference:** `{item.get('reference', '')}`")
+                    st.code(item.get("command", ""), language="bash")
+
+    # =========================================================================
     # Top Hardware Status Strip & Tailored Laptop Recommendation
     # =========================================================================
     c1, c2, c3, c4, c5, c6 = st.columns(6)
@@ -214,8 +251,13 @@ def main():
             f"**Apple GPU:** `{hw['gpu_name']}` | **macOS Metal Wired Limit:** `{hw['wired_limit_mb']}`"
         )
 
-    tab_run, tab_results, tab_setup = st.tabs(
-        ["🚀 Configure & Run", "📊 Results & Plots Viewer", "🛠️ Mac GPU Setup, MetalKallisto & Test"]
+    tab_run, tab_results, tab_setup, tab_tools = st.tabs(
+        [
+            "🚀 Configure & Run",
+            "📊 Results, DE Explorer & Report",
+            "🛠️ Mac GPU Setup, MetalKallisto & Test",
+            "📖 Tool Help & Citations (Galaxy-Style)",
+        ]
     )
 
     # =========================================================================
@@ -706,6 +748,7 @@ def main():
             st.write("### Live Pipeline Execution Log")
             log_box = st.empty()
             lines = []
+            t_start = time.perf_counter()
             try:
                 proc = subprocess.Popen(
                     cmd,
@@ -720,8 +763,20 @@ def main():
                     lines.append(line.rstrip())
                     log_box.code("\n".join(lines[-45:]), language="text")
                 rc = proc.wait()
+                dur = round(time.perf_counter() - t_start, 1)
+                append_run_history(
+                    {
+                        "timestamp": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                        "aligner": aligner,
+                        "outdir": outdir,
+                        "reference": f"{ref_species} {ref_build} ({ref_source} {ref_release})",
+                        "status": "SUCCESS" if rc == 0 else f"FAILED ({rc})",
+                        "duration_sec": dur,
+                        "command": " ".join(shlex.quote(c) for c in cmd),
+                    }
+                )
                 if rc == 0:
-                    st.success("Pipeline completed successfully! Switch to the 'Results & Plots Viewer' tab.")
+                    st.success("Pipeline completed successfully! Switch to the 'Results, DE Explorer & Report' tab.")
                 else:
                     st.error(f"Pipeline exited with code {rc}. Check the log above for details.")
             except FileNotFoundError:
@@ -737,25 +792,59 @@ def main():
         if not res_dir.exists():
             st.warning(f"Directory `{res_dir}` does not exist yet. Run the pipeline first.")
         else:
-            html_report = res_dir / "report" / "RNAseq_Analysis_Report.html"
+            rep_root = res_dir / "report"
+            html_report = rep_root / "RNAseq_Analysis_Report.html"
+            methods_md = rep_root / "Methods_Draft.md"
+            bib_file = rep_root / "citations.bib"
+            manifest_file = rep_root / "reproducibility_manifest.json"
+
             if html_report.exists():
                 st.success(f"Full Reproducible Scientific Report Ready: `{html_report}`")
-                st.download_button(
-                    "📥 Download Complete Self-Contained HTML Report (All Figures, Interpretation, CLI & Versions)",
-                    data=html_report.read_bytes(),
-                    file_name="RNAseq_Analysis_Report.html",
-                    mime="text/html",
-                    use_container_width=True,
-                )
+                dl1, dl2, dl3, dl4 = st.columns(4)
+                with dl1:
+                    st.download_button(
+                        "📥 Full HTML Report",
+                        data=html_report.read_bytes(),
+                        file_name="RNAseq_Analysis_Report.html",
+                        mime="text/html",
+                        use_container_width=True,
+                    )
+                with dl2:
+                    if methods_md.exists():
+                        st.download_button(
+                            "📝 Methods_Draft.md",
+                            data=methods_md.read_bytes(),
+                            file_name="Methods_Draft.md",
+                            mime="text/markdown",
+                            use_container_width=True,
+                        )
+                with dl3:
+                    if bib_file.exists():
+                        st.download_button(
+                            "📚 citations.bib",
+                            data=bib_file.read_bytes(),
+                            file_name="citations.bib",
+                            mime="text/plain",
+                            use_container_width=True,
+                        )
+                with dl4:
+                    if manifest_file.exists():
+                        st.download_button(
+                            "🔎 Provenance JSON",
+                            data=manifest_file.read_bytes(),
+                            file_name="reproducibility_manifest.json",
+                            mime="application/json",
+                            use_container_width=True,
+                        )
 
             telemetry_file = res_dir / "gpu_analytics" / "gpu_report" / "gpu_telemetry.json"
             if telemetry_file.exists():
-                st.subheader("Apple GPU Analytics Telemetry")
-                st.json(json.loads(telemetry_file.read_text(encoding="utf-8")))
+                with st.expander("Apple GPU Analytics Telemetry (i)", expanded=False):
+                    st.json(json.loads(telemetry_file.read_text(encoding="utf-8")))
 
             plot_paths = sorted(res_dir.rglob("*.png"))
             if plot_paths:
-                st.subheader("Generated Visualizations")
+                st.subheader("Publication-Ready Visualizations (300 DPI)")
                 cols = st.columns(2)
                 for idx, p in enumerate(plot_paths):
                     with cols[idx % 2]:
@@ -765,9 +854,31 @@ def main():
 
             de_csvs = sorted((res_dir / "differential_expression").rglob("DE_*.csv")) if (res_dir / "differential_expression").exists() else []
             if de_csvs:
-                st.subheader("Differential Expression Tables")
+                st.subheader("Interactive Differential Expression Explorer")
                 chosen_de = st.selectbox("Select DE Contrast Table", options=de_csvs, format_func=lambda p: p.name)
-                st.dataframe(pd.read_csv(chosen_de).head(200), use_container_width=True)
+                de_df = pd.read_csv(chosen_de)
+                f1, f2, f3 = st.columns(3)
+                with f1:
+                    max_padj = st.slider("Max adjusted p-value (padj)", 0.0001, 0.25, 0.05, 0.005)
+                with f2:
+                    min_lfc = st.slider("Min |log2FoldChange|", 0.0, 5.0, 1.0, 0.25)
+                with f3:
+                    gene_q = st.text_input("Search Gene ID / Symbol", value="")
+
+                filt = de_df.dropna(subset=["padj", "log2FoldChange"])
+                filt = filt[(filt["padj"] < max_padj) & (filt["log2FoldChange"].abs() >= min_lfc)]
+                if gene_q.strip():
+                    filt = filt[filt.iloc[:, 0].astype(str).str.contains(gene_q.strip(), case=False, na=False)]
+                n_up = int((filt["log2FoldChange"] >= min_lfc).sum())
+                n_dn = int((filt["log2FoldChange"] <= -min_lfc).sum())
+                st.caption(f"Showing **{len(filt):,}** matching significant genes (**{n_up:,} Up**, **{n_dn:,} Down**)")
+                st.dataframe(filt.head(300), use_container_width=True)
+                st.download_button(
+                    "📥 Download Filtered Significant Genes CSV",
+                    data=filt.to_csv(index=False).encode("utf-8"),
+                    file_name=f"filtered_{chosen_de.name}",
+                    mime="text/csv",
+                )
 
     # =========================================================================
     # TAB 3: Mac GPU Setup, MetalKallisto Builder & One-Click Smoke Test
@@ -856,6 +967,34 @@ def main():
             - **Reset to default:** `sudo bash bin/mac_gpu_config.sh --reset`
             - Full step-by-step non-coder walkthrough: see **`BEGINNER_GUIDE_MAC.md`** in the repository root.
             """
+        )
+
+    # =========================================================================
+    # TAB 4: Galaxy-Style Tool Documentation & Citations Reference
+    # =========================================================================
+    with tab_tools:
+        st.subheader("📖 Pipeline Tools, Parameters & Scientific Citations")
+        st.write(
+            "Inspired by **Galaxy (`usegalaxy.org`)**, every tool in this workflow is documented below with its biological purpose, "
+            "Mac performance role, and peer-reviewed citation. Every run also exports a tailored `Methods_Draft.md` and `citations.bib`."
+        )
+        tool_docs = [
+            ("falco / FastQC", "Read Quality Control", "C++ drop-in FastQC replacement (5–10× faster); checks Phred quality, GC bias, adapters, duplication.", "de Sena Brandine & Smith, F1000Research 2021 (DOI: 10.12688/f1000research.21142.2)"),
+            ("fastp", "Adapter & Quality Trimming", "All-in-one multi-threaded C++ FASTQ trimmer and poly-G/adapter cleaner.", "Chen et al., Bioinformatics 2018 (DOI: 10.1093/bioinformatics/bty560)"),
+            ("STAR (Turbo)", "Splice-Aware Genome Aligner", "Gold-standard true genome aligner; accelerated with rapidgzip, streamed samtools sort --write-index, --quantMode GeneCounts, and optional -O3 -mcpu=native build.", "Dobin et al., Bioinformatics 2013 (DOI: 10.1093/bioinformatics/bts635)"),
+            ("HISAT2", "Low-RAM Splice-Aware Aligner", "Graph FM-index genome aligner (~8 GB RAM for human) — ideal for 16–32 GB Macs needing BAMs.", "Kim et al., Nature Biotechnology 2019 (DOI: 10.1038/s41587-019-0201-4)"),
+            ("Salmon", "Transcript Quantification", "Ultra-fast bias-aware quasi-mapping (~4–8 GB RAM, 5–15× faster than STAR).", "Patro et al., Nature Methods 2017 (DOI: 10.1038/nmeth.4197)"),
+            ("MetalKallisto", "Apple Metal GPU Pseudoaligner", "Experimental native Apple Metal GPU shader port of kallisto (`pachterlab/kallisto` metal branch).", "Bray et al., Nat Biotechnol 2016; Melsted et al., bioRxiv 2026"),
+            ("featureCounts (Subread)", "Exon/Gene Read Counting", "Fast multi-threaded assignment of BAM alignments to GTF exons/genes.", "Liao, Smyth & Shi, Bioinformatics 2014 (DOI: 10.1093/bioinformatics/btt656)"),
+            ("Samtools (libdeflate)", "BAM Sorting & Indexing", "Single-pass coordinate sorting + .bai indexing + alignment flagstat/idxstats.", "Danecek et al., GigaScience 2021 (DOI: 10.1093/gigascience/giab008)"),
+            ("PyDESeq2", "Differential Expression", "Python DESeq2 implementation: median-of-ratios normalization, negative binomial dispersion, Wald tests & Benjamini–Hochberg FDR.", "Muzellec et al., Bioinformatics 2023 (DOI: 10.1093/bioinformatics/btad547)"),
+            ("Apple MLX / PyTorch MPS", "Apple Metal GPU Analytics", "Zero-copy Unified Memory GPU acceleration for PCA/SVD, correlation clustering & heatmaps with explicit GPU memory caps.", "Apple MLX (ml-explore/mlx); PyTorch MPS"),
+            ("MultiQC + Nextflow", "Workflow & QC Aggregation", "Reproducible DSL2 execution engine + combined interactive QC reporting.", "Di Tommaso et al., Nat Biotechnol 2017; Ewels et al., Bioinformatics 2016"),
+        ]
+        st.dataframe(
+            pd.DataFrame(tool_docs, columns=["Tool", "Stage", "What It Does on Apple Silicon", "Citation"]),
+            use_container_width=True,
+            hide_index=True,
         )
 
 

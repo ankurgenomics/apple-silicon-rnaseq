@@ -149,6 +149,8 @@ results/
 ├── report/
 │   ├── RNAseq_Analysis_Report.html # Self-contained report with embedded 300-DPI figures, interpretation, exact CLI + versions + DB provenance
 │   ├── RNAseq_Analysis_Report.md   # Markdown version of the full scientific & reproducibility report
+│   ├── Methods_Draft.md            # Ready-to-paste manuscript Materials & Methods paragraph
+│   ├── citations.bib               # BibTeX citations for every tool used in the run
 │   └── reproducibility_manifest.json
 ├── multiqc/
 │   └── multiqc_report.html        # Combined QC & alignment report

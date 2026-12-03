@@ -142,6 +142,105 @@ def build_exact_cli_command(params: Dict) -> str:
     return "\n".join(lines)
 
 
+TOOL_CITATIONS = {
+    "nextflow": (
+        "Di Tommaso P et al. Nextflow enables reproducible computational workflows. Nature Biotechnology 35, 316-319 (2017).",
+        "@article{ditommaso2017nextflow,\n  title={Nextflow enables reproducible computational workflows},\n  author={Di Tommaso, Paolo and Chatzou, Maria and Floden, Evan W and Barja, Pablo Prieto and Palumbo, Emilio and Notredame, Cedric},\n  journal={Nature Biotechnology},\n  volume={35},\n  number={4},\n  pages={316--319},\n  year={2017},\n  doi={10.1038/nbt.3820}\n}",
+    ),
+    "falco": (
+        "de Sena Brandine G & Smith AD. Falco: high-speed FastQC emulation for quality control of sequencing data. F1000Research 8:1874 (2021).",
+        "@article{desenabrandine2021falco,\n  title={Falco: high-speed FastQC emulation for quality control of sequencing data},\n  author={de Sena Brandine, Guilherme and Smith, Andrew D},\n  journal={F1000Research},\n  volume={8},\n  pages={1874},\n  year={2021},\n  doi={10.12688/f1000research.21142.2}\n}",
+    ),
+    "fastp": (
+        "Chen S et al. fastp: an ultra-fast all-in-one FASTQ preprocessor. Bioinformatics 34(17), i884-i890 (2018).",
+        "@article{chen2018fastp,\n  title={fastp: an ultra-fast all-in-one FASTQ preprocessor},\n  author={Chen, Shifu and Zhou, Yanqing and Chen, Yaru and Gu, Jia},\n  journal={Bioinformatics},\n  volume={34},\n  number={17},\n  pages={i884--i890},\n  year={2018},\n  doi={10.1093/bioinformatics/bty560}\n}",
+    ),
+    "STAR": (
+        "Dobin A et al. STAR: ultrafast universal RNA-seq aligner. Bioinformatics 29(1), 15-21 (2013).",
+        "@article{dobin2013star,\n  title={STAR: ultrafast universal RNA-seq aligner},\n  author={Dobin, Alexander and Davis, Carrie A and Schlesinger, Felix and Drenkow, Jorg and Zaleski, Chris and Jha, Sonali and Batut, Philippe and Chaisson, Mark and Gingeras, Thomas R},\n  journal={Bioinformatics},\n  volume={29},\n  number={1},\n  pages={15--21},\n  year={2013},\n  doi={10.1093/bioinformatics/bts635}\n}",
+    ),
+    "hisat2": (
+        "Kim D et al. Graph-based genome alignment and genotyping with HISAT2 and HISAT-genotype. Nature Biotechnology 37, 907-915 (2019).",
+        "@article{kim2019hisat2,\n  title={Graph-based genome alignment and genotyping with HISAT2 and HISAT-genotype},\n  author={Kim, Daehwan and Paggi, Joseph M and Park, Chanhee and Bennett, Christopher and Salzberg, Steven L},\n  journal={Nature Biotechnology},\n  volume={37},\n  number={8},\n  pages={907--915},\n  year={2019},\n  doi={10.1038/s41587-019-0201-4}\n}",
+    ),
+    "salmon": (
+        "Patro R et al. Salmon provides fast and bias-aware quantification of transcript expression. Nature Methods 14, 417-419 (2017).",
+        "@article{patro2017salmon,\n  title={Salmon provides fast and bias-aware quantification of transcript expression},\n  author={Patro, Rob and Duggal, Geet and Love, Michael I and Irizarry, Rafael A and Kingsford, Carl},\n  journal={Nature Methods},\n  volume={14},\n  number={4},\n  pages={417--419},\n  year={2017},\n  doi={10.1038/nmeth.4197}\n}",
+    ),
+    "metalkallisto": (
+        "Bray NL et al. Near-optimal probabilistic RNA-seq quantification (kallisto). Nature Biotechnology 34, 525-527 (2016); Melsted P et al. RNA-seq analysis in seconds using GPUs (bioRxiv 2026).",
+        "@article{bray2016kallisto,\n  title={Near-optimal probabilistic RNA-seq quantification},\n  author={Bray, Nicolas L and Pimentel, Harold and Melsted, P{\\'a}ll and Pachter, Lior},\n  journal={Nature Biotechnology},\n  volume={34},\n  number={5},\n  pages={525--527},\n  year={2016},\n  doi={10.1038/nbt.3519}\n}",
+    ),
+    "featureCounts": (
+        "Liao Y, Smyth GK & Shi W. featureCounts: an efficient general purpose program for assigning sequence reads to genomic features. Bioinformatics 30(7), 923-930 (2014).",
+        "@article{liao2014featurecounts,\n  title={featureCounts: an efficient general purpose program for assigning sequence reads to genomic features},\n  author={Liao, Yang and Smyth, Gordon K and Shi, Wei},\n  journal={Bioinformatics},\n  volume={30},\n  number={7},\n  pages={923--930},\n  year={2014},\n  doi={10.1093/bioinformatics/btt656}\n}",
+    ),
+    "samtools": (
+        "Danecek P et al. Twelve years of SAMtools and BCFtools. GigaScience 10(2), giab008 (2021).",
+        "@article{danecek2021samtools,\n  title={Twelve years of SAMtools and BCFtools},\n  author={Danecek, Petr and Bonfield, James K and Liddle, Jennifer and Marshall, John and Ohan, Valeriu and Pollard, Martin O and Whitwham, Andrew and Keane, Thomas and McCarthy, Shane A and Davies, Robert M and Li, Heng},\n  journal={GigaScience},\n  volume={10},\n  number={2},\n  pages={giab008},\n  year={2021},\n  doi={10.1093/gigascience/giab008}\n}",
+    ),
+    "pydeseq2": (
+        "Muzellec B et al. PyDESeq2: a python package for bulk RNA-seq differential expression analysis. Bioinformatics 39(9), btad547 (2023).",
+        "@article{muzellec2023pydeseq2,\n  title={PyDESeq2: a python package for bulk RNA-seq differential expression analysis},\n  author={Muzellec, Boris and Tele{\\'n}czuk, Maria and Cabeli, Vincent and Andreux, Mathieu},\n  journal={Bioinformatics},\n  volume={39},\n  number={9},\n  pages={btad547},\n  year={2023},\n  doi={10.1093/bioinformatics/btad547}\n}",
+    ),
+    "multiqc": (
+        "Ewels P et al. MultiQC: summarize analysis results for multiple tools and samples in a single report. Bioinformatics 32(19), 3047-3048 (2016).",
+        "@article{ewels2016multiqc,\n  title={MultiQC: summarize analysis results for multiple tools and samples in a single report},\n  author={Ewels, Philip and Magnusson, M{\\aa}ns and Lundin, Sverker and K{\\\"a}ller, Max},\n  journal={Bioinformatics},\n  volume={32},\n  number={19},\n  pages={3047--3048},\n  year={2016},\n  doi={10.1093/bioinformatics/btw354}\n}",
+    ),
+}
+
+
+def generate_methods_and_bibtex(
+    params: Dict, versions: Dict, count_summary: Dict, de_summary: Dict, gpu_tel: Dict
+) -> Tuple[str, str]:
+    """Generate a publication-ready Materials & Methods paragraph and BibTeX file."""
+    aligner = str(params.get("aligner", "both"))
+    species = params.get("reference_species", "Homo sapiens")
+    build = params.get("reference_build", "GRCh38.p14")
+    source = params.get("reference_source", "GENCODE")
+    release = params.get("reference_release", "Release 46")
+    url = params.get("reference_download_url", "https://www.gencodegenes.org/")
+    qc_tool = params.get("qc_tool", "auto")
+    design = " + ".join(de_summary.get("design", ["condition"]))
+    padj_cut = de_summary.get("padj_cutoff", 0.05)
+    lfc_cut = de_summary.get("lfc_cutoff", 1.0)
+    primary = count_summary.get("primary_source", "star_featurecounts")
+    backend = gpu_tel.get("active_backend", "cpu").upper()
+
+    methods = f"""# Draft Materials & Methods (Publication-Ready)
+
+Bulk RNA-seq data processing and analysis were performed using the reproducible Nextflow DSL2 workflow `apple-silicon-rnaseq` (Nextflow: `{versions.get('nextflow', 'N/A')}`) executed on `{versions.get('OS / Platform', 'macOS Apple Silicon')}`.
+
+Raw FASTQ sequencing reads were assessed for base quality and adapter content using `{qc_tool}` (`falco`: `{versions.get('falco', 'N/A')}`; `FastQC`: `{versions.get('fastqc', 'N/A')}`) and quality- and adapter-trimmed with `fastp` (`{versions.get('fastp', 'N/A')}`). Reference genome and gene annotations for *{species}* (assembly `{build}`, {source} `{release}`, downloaded from {url}) were used for alignment and quantification under pipeline mode `--aligner {aligner}` (strandedness: `{params.get('strandedness', 'auto')}`).
+
+Where splice-aware genome alignment was enabled, reads were aligned with `STAR` (`{versions.get('STAR', 'N/A')}`) using parallel FASTQ decompression (`--star_decompressor {params.get('star_decompressor', 'auto')}`), `--quantMode GeneCounts`, and single-pass `samtools` (`{versions.get('samtools', 'N/A')}`) coordinate sorting and indexing (`--star_bam_compression {params.get('star_bam_compression', 1)}`), or with `HISAT2` (`{versions.get('hisat2', 'N/A')}`), followed by exon-level gene counting with Subread `featureCounts` (`{versions.get('featureCounts', 'N/A')}`, `{params.get('featurecounts_extra_args', '-t exon -g gene_id')}`). Transcript-level pseudoalignment/quantification was additionally performed where configured using `Salmon` (`{versions.get('salmon', 'N/A')}`, `{params.get('salmon_extra_args', '--gcBias --seqBias --validateMappings')}`) or Apple Metal GPU `metalkallisto` (`pachterlab/kallisto`, `metal` branch).
+
+Differential gene expression analysis was conducted on the `{primary}` gene count matrix ({de_summary.get('n_genes_filtered', 'N/A')} genes retained with ≥10 reads in ≥2 samples) using `PyDESeq2` (`{versions.get('python:pydeseq2', 'N/A')}`) with design formula `~ {design}` and Wald hypothesis testing; genes with Benjamini–Hochberg adjusted p-value < {padj_cut} and |log2 fold change| ≥ {lfc_cut} were declared significantly differentially expressed. Principal component analysis (PCA), sample-to-sample Pearson correlation clustering, and top variable gene Z-score heatmaps were computed using `{backend}` acceleration (Python `{versions.get('Python', 'N/A')}`, `mlx`: `{versions.get('python:mlx', 'N/A')}`, `torch`: `{versions.get('python:torch', 'N/A')}`). Quality control metrics across all stages were aggregated with `MultiQC` (`{versions.get('multiqc', 'N/A')}`).
+
+## Key References
+"""
+    cite_keys = ["nextflow", "falco", "fastp", "samtools", "pydeseq2", "multiqc"]
+    if aligner in ("both", "star", "metalkallisto_star"):
+        cite_keys += ["STAR", "featureCounts"]
+    if aligner in ("hisat2", "salmon_hisat2"):
+        cite_keys += ["hisat2", "featureCounts"]
+    if aligner in ("both", "salmon", "salmon_hisat2"):
+        cite_keys.append("salmon")
+    if aligner in ("metalkallisto", "metalkallisto_star"):
+        cite_keys.append("metalkallisto")
+
+    seen = []
+    bib_entries = []
+    for k in cite_keys:
+        if k not in seen and k in TOOL_CITATIONS:
+            seen.append(k)
+            ref_txt, bib_txt = TOOL_CITATIONS[k]
+            methods += f"- {ref_txt}\n"
+            bib_entries.append(bib_txt)
+
+    return methods, "\n\n".join(bib_entries) + "\n"
+
+
 def encode_img_b64(img_path: Path) -> str:
     raw = img_path.read_bytes()
     return f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}"
@@ -261,6 +360,9 @@ def main():
     versions = capture_software_versions()
     exact_cli = build_exact_cli_command(params) if params else "nextflow run main.nf -profile local_env ..."
     interp_bullets = build_interpretation_bullets(count_summary, de_summary, gpu_tel)
+    methods_md, bibtex_str = generate_methods_and_bibtex(params, versions, count_summary, de_summary, gpu_tel)
+    (args.outdir / "Methods_Draft.md").write_text(methods_md, encoding="utf-8")
+    (args.outdir / "citations.bib").write_text(bibtex_str, encoding="utf-8")
 
     # Collect all figures in clean scientific presentation order
     figures: List[Tuple[str, str, Path]] = []
@@ -505,6 +607,10 @@ def main():
 
     <h2>6. Captured Software & Library Versions</h2>
     <table><thead><tr><th>Software / Package</th><th>Exact Version</th></tr></thead><tbody>{ver_rows_html}</tbody></table>
+
+    <h2>7. Publication-Ready Materials & Methods Draft & Citations</h2>
+    <p>Ready-to-paste manuscript Methods text (also saved as <code>Methods_Draft.md</code> and <code>citations.bib</code>):</p>
+    <pre style="white-space:pre-wrap;background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;"><code>{html.escape(methods_md)}</code></pre>
   </div>
 </body>
 </html>

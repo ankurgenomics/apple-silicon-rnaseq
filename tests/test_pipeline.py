@@ -301,13 +301,24 @@ class TestPipelineEndToEnd(unittest.TestCase):
             ],
             check=True,
         )
-        for rfile in ["RNAseq_Analysis_Report.html", "RNAseq_Analysis_Report.md", "reproducibility_manifest.json"]:
+        for rfile in [
+            "RNAseq_Analysis_Report.html",
+            "RNAseq_Analysis_Report.md",
+            "Methods_Draft.md",
+            "citations.bib",
+            "reproducibility_manifest.json",
+        ]:
             self.assertTrue((rep_dir / rfile).exists(), f"Missing report file: {rfile}")
         html_txt = (rep_dir / "RNAseq_Analysis_Report.html").read_text(encoding="utf-8")
+        bib_txt = (rep_dir / "citations.bib").read_text(encoding="utf-8")
+        methods_txt = (rep_dir / "Methods_Draft.md").read_text(encoding="utf-8")
         self.assertIn("data:image/png;base64,", html_txt)
         self.assertIn("--star_stream_samtools_sort true", html_txt)
         self.assertIn("GRCh38.p14", html_txt)
         self.assertIn("https://www.gencodegenes.org/human/release_46.html", html_txt)
+        self.assertIn("@article{dobin2013star", bib_txt)
+        self.assertIn("@article{muzellec2023pydeseq2", bib_txt)
+        self.assertIn("Draft Materials & Methods", methods_txt)
 
     def test_3_repo_configs_and_line_endings(self):
         # Validate conda YAML parses cleanly
