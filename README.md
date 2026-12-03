@@ -3,7 +3,7 @@
 [![Nextflow](https://img.shields.io/badge/Nextflow-DSL2%20%E2%89%A524.04-23aa62.svg)](https://www.nextflow.io/)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20Apple%20Silicon%20(arm64)-000000.svg)](https://support.apple.com/en-us/116943)
 [![GPU](https://img.shields.io/badge/Apple%20GPU-Metal%20%7C%20MLX%20%7C%20MPS-0072b2.svg)](https://github.com/ml-explore/mlx)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](LICENSE)
 
 **An end-to-end, reproducible bulk RNA-seq Nextflow DSL2 pipeline and Galaxy-inspired local GUI engineered natively for macOS Apple Silicon (M1 / M2 / M3 / M4 / M5 Pro, Max, and Ultra).**
 
@@ -15,7 +15,8 @@ Designed so collaborators only need to supply raw `.fastq.gz` files to generate 
 
 | Resource | Description |
 | :--- | :--- |
-| **[Standard Operating Procedure (SOP)](docs/SOP_BULK_RNASEQ_APPLE_SILICON.md)** | Send-ready collaborator guide: exact steps from `.fastq.gz` files to *Nature Methods*-grade figures, interpretation, and GEO/SRA submission |
+| **[Standard Operating Procedure (SOP)](docs/SOP_BULK_RNASEQ_APPLE_SILICON.md)** | Formal end-to-end protocol: `.fastq.gz` files to *Nature Methods*-grade figures, QC gates, interpretation, and GEO/SRA deposition |
+| **[Collaborator Step-by-Step Guide (GUI & CLI Separate)](docs/COLLABORATOR_GUIDE_TRISTEN.md)** | Ultra-granular walkthrough with completely separate Track A (100% GUI) and Track B (100% CLI) instructions |
 | **[Example Illustrated Report (Markdown)](docs/example_report/RNAseq_Analysis_Report.md)** | Complete 20,000-gene × 12-sample analysis rendered directly on GitHub with all 8 figures, interpretation, exact CLI, versions & GENCODE GRCh38 v46 provenance |
 | **[Example Self-Contained HTML Report](docs/example_report/RNAseq_Analysis_Report.html)** | Single-file HTML report with base64-embedded 300-DPI figures (download & open in any browser) |
 | **[Manuscript Methods Draft](docs/example_report/Methods_Draft.md)** & **[BibTeX](docs/example_report/citations.bib)** | Ready-to-paste *Materials & Methods* paragraph and bibliography generated automatically for every run |
@@ -159,7 +160,8 @@ apple-silicon-rnaseq/
 ├── scripts/                             # setup_mac.sh, auto_samplesheet.py, download_reference.sh, build_star_native_mac.sh, build_metalkallisto_mac.sh
 ├── env/                                 # environment-osx-arm64.yml & requirements-gpu-mac.txt
 ├── docs/
-│   ├── SOP_BULK_RNASEQ_APPLE_SILICON.md # Collaborator Standard Operating Procedure (Nature Methods aligned)
+│   ├── COLLABORATOR_GUIDE_TRISTEN.md    # Ultra-granular collaborator guide (separate end-to-end GUI & CLI tracks)
+│   ├── SOP_BULK_RNASEQ_APPLE_SILICON.md # Formal Standard Operating Procedure (Nature Methods aligned)
 │   ├── example_report/                  # Live sample HTML/MD report, Methods_Draft.md, citations.bib, manifest
 │   └── example_figures/                 # 300-DPI sample figures
 ├── tests/test_pipeline.py               # Automated end-to-end integration test suite
@@ -167,7 +169,7 @@ apple-silicon-rnaseq/
 ├── Launch_RNAseq_GUI.command            # Double-click macOS GUI launcher
 ├── CITATION.cff                         # GitHub Citation File Format metadata
 ├── CHANGELOG.md                         # Release history
-└── LICENSE                              # MIT License
+└── LICENSE                              # All Rights Reserved (Permission & Credit Required)
 ```
 
 ---
@@ -181,6 +183,8 @@ python3 scripts/test_downstream_local.py
 
 Continuous Integration runs automatically on `macos-latest` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-## Citation & License
+## License, Permissions & Mandatory Attribution
 
-Released under the [MIT License](LICENSE). See [`CITATION.cff`](CITATION.cff) or use the auto-generated `results/report/Methods_Draft.md` and `results/report/citations.bib` produced by every pipeline run.
+**Copyright © 2026 Ankur Sharma (`ankurgenomics`, `ankurs@a-star.edu.sg`). All Rights Reserved.**
+
+This software is **proprietary** and is **not** licensed for unrestricted public or commercial use. **No individual, laboratory, or organization may use, copy, modify, or redistribute this software without prior explicit written permission from Ankur Sharma.** Authorized collaborators must provide explicit credit and citation (see [`LICENSE`](LICENSE) and [`CITATION.cff`](CITATION.cff)) in any resulting manuscript, preprint, or presentation, and must not redistribute the code to third parties.
