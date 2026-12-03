@@ -253,16 +253,61 @@ class TestPipelineEndToEnd(unittest.TestCase):
             check=True,
         )
         for fname in [
+            "library_qc_panel.png",
+            "library_qc_panel.pdf",
             "pca_coordinates.csv",
             "pca_variance_explained.csv",
             "sample_correlation_matrix.csv",
             "pca_plot.png",
+            "pca_plot.pdf",
             "pca_scree.png",
             "sample_correlation_heatmap.png",
             "top_variable_genes_heatmap.png",
             "gpu_telemetry.json",
         ]:
             self.assertTrue((gpu_dir / fname).exists(), f"Missing GPU analytics output: {fname}")
+
+        # Run Automated Scientific & Reproducibility Report Generator
+        params_json = self.tmp / "params.json"
+        params_json.write_text(
+            json.dumps(
+                {
+                    "_profile": "local_env,mac_64gb",
+                    "aligner": "both",
+                    "qc_tool": "auto",
+                    "star_decompressor": "auto",
+                    "star_stream_samtools_sort": True,
+                    "reference_species": "Homo sapiens",
+                    "reference_build": "GRCh38.p14",
+                    "reference_source": "GENCODE",
+                    "reference_release": "Release 46",
+                    "reference_download_url": "https://www.gencodegenes.org/human/release_46.html",
+                    "gtf": str(self.gtf),
+                }
+            ),
+            encoding="utf-8",
+        )
+        rep_dir = self.tmp / "report"
+        subprocess.run(
+            [
+                sys.executable,
+                str(PROJECT_ROOT / "bin" / "generate_report.py"),
+                "--samplesheet", str(self.samplesheet),
+                "--count-summary", str(merged_dir / "count_summary.json"),
+                "--de-dir", str(de_dir),
+                "--gpu-dir", str(gpu_dir),
+                "--params-json", str(params_json),
+                "--outdir", str(rep_dir),
+            ],
+            check=True,
+        )
+        for rfile in ["RNAseq_Analysis_Report.html", "RNAseq_Analysis_Report.md", "reproducibility_manifest.json"]:
+            self.assertTrue((rep_dir / rfile).exists(), f"Missing report file: {rfile}")
+        html_txt = (rep_dir / "RNAseq_Analysis_Report.html").read_text(encoding="utf-8")
+        self.assertIn("data:image/png;base64,", html_txt)
+        self.assertIn("--star_stream_samtools_sort true", html_txt)
+        self.assertIn("GRCh38.p14", html_txt)
+        self.assertIn("https://www.gencodegenes.org/human/release_46.html", html_txt)
 
     def test_3_repo_configs_and_line_endings(self):
         # Validate conda YAML parses cleanly

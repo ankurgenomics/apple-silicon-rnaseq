@@ -362,6 +362,20 @@ def main():
                     help="Reference genome `.fa` file. Used only when building a STAR or HISAT2 index from scratch.",
                 )
 
+            with st.expander("📚 Reference Database Provenance (Recorded in Final Reproducibility Report)", expanded=False):
+                db1, db2 = st.columns(2)
+                with db1:
+                    ref_species = st.text_input("Species (--reference_species)", value="Homo sapiens", help="Organism name recorded in the reproducibility report.")
+                    ref_source = st.text_input("Database Source (--reference_source)", value="GENCODE", help="Database provider, e.g., GENCODE, Ensembl, or NCBI RefSeq.")
+                with db2:
+                    ref_build = st.text_input("Genome Build (--reference_build)", value="GRCh38.p14", help="Exact genome assembly build (e.g., GRCh38.p14 or GRCm39).")
+                    ref_release = st.text_input("Annotation Release (--reference_release)", value="Release 46", help="Exact GTF/FASTA release version (e.g., Release 46 or Ensembl 112).")
+                ref_url = st.text_input(
+                    "Official Download URL (--reference_download_url)",
+                    value="https://www.gencodegenes.org/human/release_46.html",
+                    help="Exact web URL where the reference genome/GTF was downloaded, saved in the final report for full publication reproducibility.",
+                )
+
             with st.expander("⚡ Apple Silicon True-STAR Turbo Speedups & Advanced Parameters", expanded=True):
                 sp1, sp2 = st.columns(2)
                 with sp1:
@@ -645,6 +659,16 @@ def main():
             de_design,
             "--de_count_source",
             de_source,
+            "--reference_species",
+            ref_species,
+            "--reference_build",
+            ref_build,
+            "--reference_source",
+            ref_source,
+            "--reference_release",
+            ref_release,
+            "--reference_download_url",
+            ref_url,
             "--gpu_python_bin",
             sys.executable,
         ]
@@ -713,6 +737,17 @@ def main():
         if not res_dir.exists():
             st.warning(f"Directory `{res_dir}` does not exist yet. Run the pipeline first.")
         else:
+            html_report = res_dir / "report" / "RNAseq_Analysis_Report.html"
+            if html_report.exists():
+                st.success(f"Full Reproducible Scientific Report Ready: `{html_report}`")
+                st.download_button(
+                    "📥 Download Complete Self-Contained HTML Report (All Figures, Interpretation, CLI & Versions)",
+                    data=html_report.read_bytes(),
+                    file_name="RNAseq_Analysis_Report.html",
+                    mime="text/html",
+                    use_container_width=True,
+                )
+
             telemetry_file = res_dir / "gpu_analytics" / "gpu_report" / "gpu_telemetry.json"
             if telemetry_file.exists():
                 st.subheader("Apple GPU Analytics Telemetry")

@@ -1,112 +1,131 @@
-# Complete Beginner's Guide (No Coding / No Terminal Experience Needed!)
+# Complete First-Time Beginner's Guide for Apple Silicon Macs (Zero Coding Needed!)
 
-Welcome! This step-by-step guide walks you through running an **end-to-end bulk RNA-seq analysis on your Apple Silicon Mac (M1 / M2 / M3 / M4 / M5)** using the **Point-and-Click GUI**, even if you have never written a script or used Terminal before.
+This step-by-step handbook is written for **biologists, clinicians, and first-time RNA-seq analysts** who have never written a script or used Terminal before. It covers every single click from **downloading the pipeline → installing → downloading reference genomes → running → understanding every plot & number → publishing reproducible Methods**.
 
 ---
 
-## Step 1: Download This Folder onto Your Mac
+## Phase 1: Download & One-Time Installation
 
-1. Open the GitHub page in Safari or Chrome:
-   `https://github.com/ankurgenomics/apple-silicon-rnaseq`
+### Step 1.1 — Download the Pipeline onto Your Mac
+1. Open **`https://github.com/ankurgenomics/apple-silicon-rnaseq`** in Safari or Chrome.
 2. Click the green **`<> Code`** button → click **`Download ZIP`**.
 3. Open your **Downloads** folder and double-click the `.zip` file to unzip it.
-4. Move the unzipped folder (`apple-silicon-rnaseq-main`) to your **Desktop** or **Documents** folder so it's easy to find.
+4. Drag the unzipped folder to your **Documents** folder (e.g., `/Users/yourname/Documents/apple-silicon-rnaseq-main`).
 
----
-
-## Step 2: One-Time Installation (10–15 Minutes, Automatic)
-
-1. Open the pipeline folder in **Finder**.
-2. **Right-click** (or Control-click) **`Install_On_Mac.command`** → choose **Open** → click **Open** if macOS asks to confirm.
-   - *(Tip: If macOS says "permission denied", open **Terminal** from Spotlight Search `Cmd + Space`, type `chmod +x ` with a trailing space, drag `Install_On_Mac.command` and `Launch_RNAseq_GUI.command` into the Terminal window, and press **Enter**.)*
-3. Sit back! The installer automatically downloads native Apple Silicon tools (**Nextflow, FastQC, fastp, Salmon, Kallisto, STAR, HISAT2, featureCounts, Samtools, pigz, MultiQC, Apple MLX, PyTorch MPS, PyDESeq2, and the GUI**).
+### Step 1.2 — Run the Automatic Installer (10–15 Minutes)
+1. Open the folder in **Finder**.
+2. **Right-click** (or Control-click) **`Install_On_Mac.command`** → click **Open** → click **Open** again when macOS asks to confirm.
+   - *If macOS shows "permission denied"*: Press `Cmd + Space`, type `Terminal`, press Enter. Type `chmod +x ` (with a space after `x`), drag `Install_On_Mac.command` and `Launch_RNAseq_GUI.command` from Finder into the Terminal window, press **Enter**, then double-click `Install_On_Mac.command`.
+3. The installer automatically installs native Apple Silicon ARM64 tools:
+   - **QC & Trimming:** `falco` (5–10× faster C++ FastQC), `fastqc`, `fastp`, `MultiQC`
+   - **Aligners & Quantifiers:** `STAR`, `HISAT2`, `Salmon`, `Kallisto`, `featureCounts` (`subread`), `samtools` (`libdeflate`), `rapidgzip`, `pigz`
+   - **Apple Metal GPU & Statistics:** `Apple MLX`, `PyTorch MPS`, `PyDESeq2`, `Streamlit GUI`
 4. Wait until you see **`ALL DONE!`** and press **Enter**.
 
 ---
 
-## Step 3: Open the Point-and-Click GUI
+## Phase 2: Download Reference Genome & Annotation (Exact URLs & Versions)
 
-1. In Finder, **double-click `Launch_RNAseq_GUI.command`**.
-2. Your web browser (Safari/Chrome) will automatically open to **`http://localhost:8501`**.
-   - Keep the small Terminal window minimized in the background while using the app.
+To align RNA-seq reads, you need 3 files for your organism (**Genome FASTA**, **Transcriptome FASTA**, and **GTF Annotation**). Always download all 3 from the **same release** so gene and transcript IDs match!
 
----
+### Human (`Homo sapiens` — GRCh38.p14, GENCODE Release 46)
+1. Open: **`https://www.gencodegenes.org/human/release_46.html`**
+2. Download these 3 files (click the `FASTA` / `GTF` links):
+   - **Genome sequence, primary assembly (GRCh38):** `GRCh38.primary_assembly.genome.fa.gz` *(for STAR / HISAT2)*
+   - **Transcript sequences:** `gencode.v46.transcripts.fa.gz` *(for Salmon / MetalKallisto)*
+   - **Comprehensive gene annotation (PRI):** `gencode.v46.primary_assembly.annotation.gtf.gz` *(for STAR, featureCounts & gene rollup)*
+3. Put all 3 files into a clean folder like `Documents/Reference_GRCh38_v46/` and **double-click each `.gz` file in Finder** to unzip them into `.fa` and `.gtf`.
 
-## Step 4: Verify Your Mac GPU Works (5-Second Self-Test — Optional)
+### Mouse (`Mus musculus` — GRCm39, GENCODE Release M35)
+1. Open: **`https://www.gencodegenes.org/mouse/release_M35.html`**
+2. Download `GRCm39.primary_assembly.genome.fa.gz`, `gencode.vM35.transcripts.fa.gz`, and `gencode.vM35.primary_assembly.annotation.gtf.gz`, then double-click to unzip.
 
-1. At the top of the GUI, click the **`🛠️ Mac GPU Setup, MetalKallisto & Test`** tab.
-2. Click **`🧪 Run Quick 20,000-Gene GPU Smoke Test`**.
-3. In ~5 seconds you should see **`Smoke test passed!`** and `"active_backend": "mlx"` (confirming your Apple Silicon GPU is active!).
-
-### Optional: Enable Experimental Apple Metal GPU Pseudoalignment (`metalkallisto`)
-If you want to try the brand-new 2026 **Apple Metal GPU pseudoaligner** (`pachterlab/kallisto` metal branch):
-1. Make sure full **Xcode** is installed from the Mac App Store (free).
-2. In the **`🛠️ Mac GPU Setup, MetalKallisto & Test`** tab, click **`🔨 Build & Install metalkallisto (Apple Metal GPU)`**.
-3. Once it says **`SUCCESS!`**, refresh the page — you can now choose **`⚡ MetalKallisto`** in the Aligner dropdown!
+> **Important for Reproducibility:** In the GUI under **`📚 Reference Database Provenance`**, enter the exact species, build, release, and URL above — the pipeline automatically embeds these plus SHA-256 file checksums in your final report!
 
 ---
 
-## Step 5: Prepare Your Samplesheet in Excel or Numbers
+## Phase 3: Prepare Your Samplesheet & Run the GUI
 
-Create a simple spreadsheet with these **5 column headers** in row 1 and save it as **CSV (`.csv`)**:
+### Step 3.1 — Launch the Point-and-Click GUI
+1. Double-click **`Launch_RNAseq_GUI.command`** in Finder.
+2. Your browser automatically opens to **`http://localhost:8501`**.
+3. *(Optional 5-second GPU check)* Click the **`🛠️ Mac GPU Setup, MetalKallisto & Test`** tab → click **`🧪 Run Quick 20,000-Gene GPU Smoke Test`**. Confirm it prints `"active_backend": "mlx"`!
+4. *(Optional extra speedups in the Setup tab)*:
+   - Click **`⚡ Build & Install Chip-Tuned Native STAR (-O3 -mcpu=native)`** for 10–20% faster true STAR alignment tailored to your exact M1/M2/M3/M4/M5 chip.
+   - Click **`🔨 Build & Install metalkallisto (Apple Metal GPU)`** *(requires Xcode from App Store)* if you want to try experimental Apple Metal GPU pseudoalignment.
+
+### Step 3.2 — Create Your `samplesheet.csv` in Excel or Numbers
+Create a spreadsheet with these 5 columns and **File → Save As → CSV (`.csv`)**:
 
 | sample | fastq_1 | fastq_2 | condition | batch |
 | :--- | :--- | :--- | :--- | :--- |
-| CTRL_1 | `/Users/yourname/data/CTRL_1_R1.fastq.gz` | `/Users/yourname/data/CTRL_1_R2.fastq.gz` | control | batch1 |
-| CTRL_2 | `/Users/yourname/data/CTRL_2_R1.fastq.gz` | `/Users/yourname/data/CTRL_2_R2.fastq.gz` | control | batch1 |
-| CTRL_3 | `/Users/yourname/data/CTRL_3_R1.fastq.gz` | `/Users/yourname/data/CTRL_3_R2.fastq.gz` | control | batch1 |
-| TREAT_1 | `/Users/yourname/data/TREAT_1_R1.fastq.gz` | `/Users/yourname/data/TREAT_1_R2.fastq.gz` | treated | batch1 |
-| TREAT_2 | `/Users/yourname/data/TREAT_2_R1.fastq.gz` | `/Users/yourname/data/TREAT_2_R2.fastq.gz` | treated | batch1 |
-| TREAT_3 | `/Users/yourname/data/TREAT_3_R1.fastq.gz` | `/Users/yourname/data/TREAT_3_R2.fastq.gz` | treated | batch1 |
+| CTRL_1 | `/Users/you/fastq/CTRL_1_R1.fastq.gz` | `/Users/you/fastq/CTRL_1_R2.fastq.gz` | control | batch1 |
+| CTRL_2 | `/Users/you/fastq/CTRL_2_R1.fastq.gz` | `/Users/you/fastq/CTRL_2_R2.fastq.gz` | control | batch1 |
+| CTRL_3 | `/Users/you/fastq/CTRL_3_R1.fastq.gz` | `/Users/you/fastq/CTRL_3_R2.fastq.gz` | control | batch1 |
+| TREAT_1 | `/Users/you/fastq/TREAT_1_R1.fastq.gz` | `/Users/you/fastq/TREAT_1_R2.fastq.gz` | treated | batch1 |
+| TREAT_2 | `/Users/you/fastq/TREAT_2_R1.fastq.gz` | `/Users/you/fastq/TREAT_2_R2.fastq.gz` | treated | batch1 |
+| TREAT_3 | `/Users/you/fastq/TREAT_3_R1.fastq.gz` | `/Users/you/fastq/TREAT_3_R2.fastq.gz` | treated | batch1 |
 
-> **Easy Trick to Copy Exact File Paths on Mac (Zero Typing!):**
-> In **Finder**, select any `.fastq.gz` (or reference `.fa` / `.gtf`) file and press **`Option + Command + C`** (`⌥⌘C`). That copies its exact full path so you can simply paste (`⌘V`) it into Excel or into the GUI!
-> *(For single-end RNA-seq, just leave the `fastq_2` column blank.)*
+> **Zero-Typing Mac Trick:** Select any file in Finder and press **`Option + Command + C`** (`⌥⌘C`) to copy its exact full path, then paste (`⌘V`) into Excel or the GUI! *(Leave `fastq_2` blank for single-end data.)*
 
----
-
-## Step 6: Configure & Click Run in the GUI
-
-Switch to the **`🚀 Configure & Run`** tab:
-
-1. **Check the green banner at the top!** The app automatically inspects your Mac's RAM, Performance CPU cores, and Metal GPU and tells you which aligner and memory sliders are best for **your specific laptop**.
-2. **Hover over any `?` icon** next to any dropdown, slider, or checkbox to see a plain-English explanation of what it does and whether it is **Recommended** or **Not Recommended** for your Mac.
-3. **Choose your Aligner from the dropdown:**
-   - **Want fastest gene counts, TPMs & differential expression (no BAM files)?** Choose **`Salmon`** (or **`⚡ MetalKallisto`** if you built it). Works even on **16 GB MacBooks**!
-   - **Have a 16–32 GB Mac and need BAM files (for IGV/splicing)?** Choose **`HISAT2 + featureCounts`** or **`Salmon + HISAT2`** (~8 GB RAM).
-   - **Have a 48 GB / 64 GB / 128 GB+ Mac and want gold-standard STAR BAMs?** Choose **`Both: Salmon + STAR & featureCounts`** or **`STAR + featureCounts`**.
-4. **Upload your Samplesheet:** Drag-and-drop your `.csv` file into the upload box (you can even edit it directly inside the **`Preview / Edit Samplesheet Table`** section!).
-5. **Paste your Reference Files:**
-   - **GTF file** (e.g., GENCODE `gencode.v46.annotation.gtf`)
-   - **Transcriptome FASTA** (for Salmon / MetalKallisto) and/or **Genome FASTA** (for STAR / HISAT2) — OR pre-built index folders if you already have them.
-   - *(Where to download human/mouse references? Go to [gencodegenes.org](https://www.gencodegenes.org/) → download the **Genome sequence (PRI)** `.fa`, **Transcript sequences** `.fa`, and **Comprehensive gene annotation** `.gtf`, then unzip them.)*
-6. **Adjust CPU, Unified RAM & GPU Sliders (Optional):** The sliders are already pre-set to safe, fast defaults for your Mac! Leave **`Pin CPU threads to Performance (P) cores only`** checked.
-7. Click the big red **`▶️ Run RNA-seq Pipeline`** button!
+### Step 3.3 — Configure & Click Run
+In the **`🚀 Configure & Run`** tab:
+1. **Read the green banner** — it auto-detects your Mac's Unified RAM, Performance CPU cores, and Metal GPU and recommends the best settings for your exact laptop.
+2. **Hover over any `?` icon** next to any option to see what it does and whether it is **Recommended** for your Mac.
+3. **Select your Aligner (`--aligner`):**
+   - **True genome alignment (BAMs + splice junctions) on 48–128 GB+ Macs:** Choose **`star`** or **`both` (Salmon + STAR)** — keep **C++ `falco`**, **`rapidgzip`**, **Stream `STAR | samtools sort --write-index`**, and **BAM Compression Level 1** enabled for maximum Apple Silicon speed!
+   - **True genome alignment (BAMs) on 16–32 GB Macs:** Choose **`hisat2`** or **`salmon_hisat2`** (~8 GB RAM, avoids swap slowdowns).
+   - **Fastest gene/transcript quantification without BAMs (any Mac, 16 GB+):** Choose **`salmon`** or **`metalkallisto`** (Apple Metal GPU).
+4. **Drag-and-drop** your `samplesheet.csv`, paste your reference FASTA/GTF paths, and click **`▶️ Run RNA-seq Pipeline`**.
+   - *First run note:* Building a human STAR genome index takes ~25–45 min once. Nextflow saves it to `results/indices/star_index` — paste that folder into **`Pre-built STAR Index Dir`** on all future runs to skip index building!
 
 ---
 
-## Step 7: View Your Results & Plots
+## Phase 4: Making Sense of Your RNA-seq Results (Step-by-Step Interpretation Guide)
 
-1. Watch the live progress log until you see **`Pipeline completed successfully!`**.
-2. Click the **`📊 Results & Plots Viewer`** tab to inspect:
-   - **PCA Scatter Plot & Scree Plot** (computed on your Apple Metal GPU!)
-   - **Sample-to-Sample Correlation Heatmap**
-   - **Top 50 Most Variable Genes Heatmap**
-   - **Volcano Plots & Differential Expression Tables (`DE_*.csv`)** — open these `.csv` files directly in Excel!
-   - **GPU Telemetry JSON** showing your Apple Silicon GPU backend & speed.
-3. Also open **`results/multiqc/multiqc_report.html`** in Safari/Chrome for a complete interactive sequencing QC & alignment report!
+When the run finishes, open **`results/report/RNAseq_Analysis_Report.html`** (or download it from the **`📊 Results & Plots Viewer`** tab) and **`results/multiqc/multiqc_report.html`**. Here is how to interpret every chart like a seasoned bioinformatician:
+
+### 1. Sequencing & Alignment Quality (`multiqc_report.html`)
+- **Base Quality (`falco` / `FastQC`):** Look for median Phred score **≥ Q30** across read positions (green zone).
+- **Trimming (`fastp`):** Typically >85–95% of reads survive adapter & quality filtering.
+- **Uniquely Mapped Rate (`STAR` / `HISAT2`):** For healthy human/mouse poly-A bulk RNA-seq, expect **70–90% uniquely mapped reads**. Below 50% suggests rRNA contamination, degraded RNA (low RIN), or wrong reference species.
+- **Assigned Exonic Reads (`featureCounts` / `STAR GeneCounts`):** Expect **60–85%**. If very low (<20%), check **Library Strandedness** (`reverse` vs. `forward` vs. `unstranded`)!
+
+### 2. Library Size & Expression Distribution (`library_qc_panel.png`)
+- **Panel A (Read Depth):** Check that all samples have similar total assigned read counts (typically 15–50 million for human bulk RNA-seq). A sample with 10× fewer reads may be a failed library.
+- **Panel B (`log2(TPM+1)` Boxplots):** All boxes should have roughly aligned medians and interquartile ranges. A severely shifted box indicates technical degradation or failed normalization.
+
+### 3. Principal Component Analysis (`pca_plot.png` & `pca_scree.png`)
+- **What you want to see:** Replicates from the **same condition** cluster tightly together around their `✕` centroid, while **different conditions** separate clearly (ideally along **PC1**, which explains the largest % of variance).
+- **Red flag #1 — Outlier sample:** One replicate sits far away from its group. Check its MultiQC mapping rate and Sample Correlation Heatmap.
+- **Red flag #2 — Batch effect:** Samples cluster by `batch` (e.g., sequencing date or technician) instead of `condition`. **Fix:** Set **`DE Design Formula`** to `batch+condition` and re-run with `-resume`!
+
+### 4. Sample-to-Sample Correlation Clustermap (`sample_correlation_heatmap.png`)
+- Biological replicates normally have Pearson correlation **r = 0.92–0.99**.
+- If two samples from *opposite* conditions correlate higher with each other than with their own replicates, check for a **sample label swap** in your samplesheet!
+
+### 5. Differential Expression: Volcano Plot, MA Plot & `DE_*.csv`
+Open `results/differential_expression/de_results/DE_<contrast>.csv` in Excel:
+- **`baseMean`**: Average normalized expression across all samples (higher = more reliably measured).
+- **`log2FoldChange`**: Magnitude & direction of change (`+1.0` = 2× higher in treated; `+2.0` = 4× higher; `-1.0` = 2× lower).
+- **`padj` (Benjamini–Hochberg FDR)**: False-discovery-rate adjusted p-value. **Always filter by `padj < 0.05` (never raw `pvalue`)** to avoid false positives across 20,000 tests!
+- **Volcano Plot (`volcano_*.png`)**: Upper-right (vermilion) = strongly **up-regulated**; upper-left (blue) = strongly **down-regulated**. Top genes are automatically labeled.
+- **MA Plot (`ma_plot_*.png`)**: The gray cloud of unchanged genes should sit flat and centered along the horizontal `0` line from left to right.
+
+### 6. Top 50 Variable Genes Heatmap (`top_variable_genes_heatmap.png`)
+- Shows **Z-scores** (red = higher than that gene's average across samples; blue = lower). Look for clean blocks of co-expressed genes switching together between conditions.
+
+### 7. Biological Pathway Discovery (Next Step!)
+Copy the top 100–500 significant genes (`padj < 0.05`, sorted by `log2FoldChange`) from `DE_*.csv` into any free web tool to discover biological pathways:
+- **Enrichr:** `https://maayanlab.cloud/Enrichr/`
+- **g:Profiler:** `https://biit.cs.ut.ee/gprofiler/gost`
+- **Reactome Pathway Analysis:** `https://reactome.org/PathwayBrowser/#TOOL=AT`
 
 ---
 
-## Troubleshooting FAQ for Beginners
-
-- **My run stopped halfway (e.g., laptop went to sleep). Do I have to start over?**
-  - **No!** Make sure **`Resume previous run (-resume)`** is checked and click **Run** again — Nextflow skips every completed step and picks up right where it left off.
-- **macOS says `"Install_On_Mac.command" cannot be opened because it is from an unidentified developer`:**
-  - Right-click the file → click **Open** → click **Open** again in the popup dialog.
-- **I see a Low-RAM Warning for STAR on my 16 GB MacBook:**
-  - Human STAR needs ~32 GB of RAM. Switch the Aligner dropdown to **`Salmon`** (fastest, ~4–8 GB RAM) or **`HISAT2 + featureCounts`** (if you need BAM files, ~8 GB RAM).
-- **Where are my final Excel-ready count tables?**
-  - `results/counts/primary_gene_counts.csv` (raw gene counts)
-  - `results/counts/primary_gene_tpm.csv` (TPM expression matrix)
-  - `results/differential_expression/de_results/DE_*.csv` (fold changes & adjusted p-values)
+## Phase 5: Publishing & Reproducing Your Exact Run
+Every run automatically creates **`results/report/RNAseq_Analysis_Report.html`**, **`RNAseq_Analysis_Report.md`**, and **`reproducibility_manifest.json`**, containing:
+- **Publication-ready 300-DPI PNG + Vector `.pdf` figures** (ready for Adobe Illustrator / Nature / Cell journals)
+- **The exact full CLI command** with **every single explicit and default parameter listed** so any colleague can reproduce your analysis identically
+- **Every captured software version** (STAR, Salmon, Samtools, PyDESeq2, MLX, Python, macOS chip)
+- **Exact Reference Genome & GTF database release, official download URL, file size, and SHA-256 checksum**

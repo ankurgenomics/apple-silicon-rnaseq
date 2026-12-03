@@ -35,7 +35,7 @@ jobs:
 
       - name: Compile Python scripts
         run: |
-          python -m py_compile bin/merge_counts.py bin/run_pydeseq2.py bin/gpu_rnaseq_analytics.py app/gui_launcher.py scripts/test_downstream_local.py tests/test_pipeline.py
+          python -m py_compile bin/merge_counts.py bin/run_pydeseq2.py bin/gpu_rnaseq_analytics.py bin/generate_report.py app/gui_launcher.py scripts/test_downstream_local.py tests/test_pipeline.py
 
       - name: Run automated end-to-end unit & integration tests
         run: |

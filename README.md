@@ -145,8 +145,35 @@ results/
 ├── differential_expression/
 │   └── de_results/                # PyDESeq2 DE_*.csv tables, normalized counts, volcano plots
 ├── gpu_analytics/
-│   └── gpu_report/                # MLX/MPS GPU PCA, scree, correlation & top-gene heatmaps + gpu_telemetry.json
+│   └── gpu_report/                # 300-DPI PNG + vector PDF PCA, Scree, Library QC, Correlation & Top-50 heatmaps + gpu_telemetry.json
+├── report/
+│   ├── RNAseq_Analysis_Report.html # Self-contained report with embedded 300-DPI figures, interpretation, exact CLI + versions + DB provenance
+│   ├── RNAseq_Analysis_Report.md   # Markdown version of the full scientific & reproducibility report
+│   └── reproducibility_manifest.json
 ├── multiqc/
 │   └── multiqc_report.html        # Combined QC & alignment report
 └── pipeline_info/                 # Nextflow execution timeline, trace, report & DAG
 ```
+
+---
+
+## Example Publication-Ready Figures (300 DPI PNG + Vector PDF)
+
+Every run automatically produces journal-ready 300-DPI PNG and vector PDF figures embedded inside `results/report/RNAseq_Analysis_Report.html`:
+
+| Principal Component Analysis (PCA) | Labeled Volcano Plot (PyDESeq2) |
+| :---: | :---: |
+| ![PCA Plot](docs/example_figures/pca_plot.png) | ![Volcano Plot](docs/example_figures/volcano_treated_vs_control.png) |
+
+| Library Size & Expression Distribution QC | MA Plot (Expression vs. Fold Change) |
+| :---: | :---: |
+| ![Library QC](docs/example_figures/library_qc_panel.png) | ![MA Plot](docs/example_figures/ma_plot_treated_vs_control.png) |
+
+| Sample Correlation Clustermap | Top 50 Variable Genes Heatmap |
+| :---: | :---: |
+| ![Sample Correlation](docs/example_figures/sample_correlation_heatmap.png) | ![Top 50 Heatmap](docs/example_figures/top_variable_genes_heatmap.png) |
+
+| PCA Scree & Cumulative Variance | Measured Downstream Benchmark Timings (20k Genes × 12 Samples) |
+| :---: | :---: |
+| ![PCA Scree](docs/example_figures/pca_scree.png) | ![Step Timings](docs/example_figures/step_timings.png) |
+

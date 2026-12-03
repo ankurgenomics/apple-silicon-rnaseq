@@ -32,6 +32,7 @@ include { FEATURECOUNTS            } from './modules/local/featurecounts'
 include { MERGE_COUNTS             } from './modules/local/merge_counts'
 include { DIFF_EXPR                } from './modules/local/diff_expr'
 include { MLX_GPU_ANALYTICS        } from './modules/local/mlx_gpu_analytics'
+include { GENERATE_REPORT          } from './modules/local/generate_report'
 include { MULTIQC                  } from './modules/local/multiqc'
 
 // =====================================================================================
@@ -281,10 +282,27 @@ workflow {
             ch_samplesheet.first(),
             ch_de_results
         )
+
+        // -----------------------------------------------------------------------------
+        // 7. End-to-End Scientific & Reproducibility Report (HTML + MD + Manifest)
+        //    Captures EVERY explicit + default parameter, software version & DB URL/hash
+        // -----------------------------------------------------------------------------
+        def resolved_map = [:]
+        params.each { k, v -> resolved_map[k] = (v instanceof Path) ? v.toString() : v }
+        resolved_map['_profile'] = workflow.profile ?: 'local_env'
+        def params_json_str = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(resolved_map))
+
+        GENERATE_REPORT(
+            ch_samplesheet.first(),
+            MERGE_COUNTS.out.summary,
+            ch_de_results,
+            MLX_GPU_ANALYTICS.out.report_dir,
+            Channel.value(params_json_str)
+        )
     }
 
     // ---------------------------------------------------------------------------------
-    // 7. MultiQC Aggregated Report
+    // 8. MultiQC Aggregated Report
     // ---------------------------------------------------------------------------------
     if (!params.skip_multiqc) {
         MULTIQC(ch_multiqc.collect())
