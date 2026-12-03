@@ -6,11 +6,13 @@ nextflow.enable.dsl = 2
     Apple Silicon GPU-Focused End-to-End Bulk RNA-seq Pipeline
 ========================================================================================
     Aligner modes (--aligner):
-      - both          : Salmon + STAR + featureCounts (default)
-      - salmon        : Salmon only (fastest, ~4-8 GB RAM)
-      - star          : STAR + featureCounts (splice-aware BAMs, ~32 GB RAM for human)
-      - hisat2        : HISAT2 + featureCounts (low-RAM BAMs ~8 GB, ideal for 16-32 GB Macs)
-      - salmon_hisat2 : Salmon + HISAT2 + featureCounts (fast quant + low-RAM BAMs)
+      - both               : Salmon + STAR + featureCounts (default)
+      - salmon             : Salmon only (fastest CPU/UMA, ~4-8 GB RAM)
+      - metalkallisto      : Apple Metal GPU pseudoalignment (pachterlab/kallisto metal)
+      - metalkallisto_star : Apple Metal GPU pseudoalignment + STAR & featureCounts BAMs
+      - star               : STAR + featureCounts (splice-aware BAMs, ~32 GB RAM for human)
+      - hisat2             : HISAT2 + featureCounts (low-RAM BAMs ~8 GB, ideal for 16-32 GB Macs)
+      - salmon_hisat2      : Salmon + HISAT2 + featureCounts (fast quant + low-RAM BAMs)
 ========================================================================================
 */
 
@@ -19,6 +21,8 @@ include { FASTQC as FASTQC_TRIMMED } from './modules/local/fastqc'
 include { FASTP                    } from './modules/local/fastp'
 include { SALMON_INDEX             } from './modules/local/salmon_index'
 include { SALMON_QUANT             } from './modules/local/salmon_quant'
+include { KALLISTO_INDEX           } from './modules/local/kallisto_index'
+include { METALKALLISTO_QUANT      } from './modules/local/metalkallisto_quant'
 include { STAR_INDEX               } from './modules/local/star_index'
 include { STAR_ALIGN               } from './modules/local/star_align'
 include { HISAT2_INDEX             } from './modules/local/hisat2_index'
@@ -34,19 +38,23 @@ include { MULTIQC                  } from './modules/local/multiqc'
 // Startup Banner & Parameter Validation
 // =====================================================================================
 def validateParams() {
-    def valid_aligners = ['salmon', 'star', 'both', 'hisat2', 'salmon_hisat2']
+    def valid_aligners = ['salmon', 'metalkallisto', 'metalkallisto_star', 'star', 'both', 'hisat2', 'salmon_hisat2']
     if (!params.input) {
         error "ERROR: --input samplesheet CSV is required. See assets/samplesheet.example.csv"
     }
     if (!(params.aligner in valid_aligners)) {
         error "ERROR: --aligner must be one of ${valid_aligners}. Got: '${params.aligner}'"
     }
-    def run_salmon = params.aligner in ['salmon', 'both', 'salmon_hisat2']
-    def run_star   = params.aligner in ['star', 'both']
-    def run_hisat2 = params.aligner in ['hisat2', 'salmon_hisat2']
+    def run_salmon   = params.aligner in ['salmon', 'both', 'salmon_hisat2']
+    def run_kallisto = params.aligner in ['metalkallisto', 'metalkallisto_star']
+    def run_star     = params.aligner in ['star', 'both', 'metalkallisto_star']
+    def run_hisat2   = params.aligner in ['hisat2', 'salmon_hisat2']
 
     if (run_salmon && !params.salmon_index && !params.transcriptome_fasta) {
         error "ERROR: Salmon mode requires either --salmon_index or --transcriptome_fasta"
+    }
+    if (run_kallisto && !params.kallisto_index && !params.transcriptome_fasta) {
+        error "ERROR: MetalKallisto mode requires either --kallisto_index or --transcriptome_fasta"
     }
     if (run_star) {
         if (!params.star_index && !params.genome_fasta) {
@@ -116,10 +124,11 @@ def parseSamplesheet(csvPath) {
 workflow {
     validateParams()
 
-    def run_salmon = params.aligner in ['salmon', 'both', 'salmon_hisat2']
-    def run_star   = params.aligner in ['star', 'both']
-    def run_hisat2 = params.aligner in ['hisat2', 'salmon_hisat2']
-    def run_bam    = run_star || run_hisat2
+    def run_salmon   = params.aligner in ['salmon', 'both', 'salmon_hisat2']
+    def run_kallisto = params.aligner in ['metalkallisto', 'metalkallisto_star']
+    def run_star     = params.aligner in ['star', 'both', 'metalkallisto_star']
+    def run_hisat2   = params.aligner in ['hisat2', 'salmon_hisat2']
+    def run_bam      = run_star || run_hisat2
 
     ch_samplesheet = Channel.fromPath(params.input, checkIfExists: true)
     ch_reads       = parseSamplesheet(params.input)
@@ -150,7 +159,7 @@ workflow {
     }
 
     // ---------------------------------------------------------------------------------
-    // 3A. Salmon Pseudo-Alignment / Quantification (ARM64-native, fastest on Mac)
+    // 3A. Salmon Pseudo-Alignment / Quantification (ARM64-native, fast CPU/UMA)
     // ---------------------------------------------------------------------------------
     ch_salmon_quants = Channel.empty()
     if (run_salmon) {
@@ -167,7 +176,24 @@ workflow {
     }
 
     // ---------------------------------------------------------------------------------
-    // 3B. BAM Alignment (STAR or HISAT2) + Samtools + featureCounts
+    // 3B. MetalKallisto Apple Metal GPU Pseudo-Alignment (falls back to CPU kallisto)
+    // ---------------------------------------------------------------------------------
+    ch_kallisto_quants = Channel.empty()
+    if (run_kallisto) {
+        if (params.kallisto_index) {
+            ch_kallisto_idx = Channel.fromPath(params.kallisto_index, checkIfExists: true).first()
+        } else {
+            ch_tx_fasta_k   = Channel.fromPath(params.transcriptome_fasta, checkIfExists: true)
+            ch_kallisto_idx = KALLISTO_INDEX(ch_tx_fasta_k).index.first()
+        }
+
+        METALKALLISTO_QUANT(ch_clean_reads, ch_kallisto_idx)
+        ch_kallisto_quants = METALKALLISTO_QUANT.out.results.map { meta, dir -> dir }.collect()
+        ch_multiqc         = ch_multiqc.mix(METALKALLISTO_QUANT.out.results.map { meta, dir -> dir })
+    }
+
+    // ---------------------------------------------------------------------------------
+    // 3C. BAM Alignment (STAR or HISAT2) + Samtools + featureCounts
     // ---------------------------------------------------------------------------------
     ch_fc_counts = Channel.empty()
     if (run_bam) {
@@ -205,18 +231,20 @@ workflow {
     }
 
     // ---------------------------------------------------------------------------------
-    // 4. Merge Count & TPM Matrices (handles Salmon, STAR/HISAT2+featureCounts, or Both)
+    // 4. Merge Count & TPM Matrices (Salmon, MetalKallisto, and/or featureCounts)
     // ---------------------------------------------------------------------------------
-    ch_gtf_opt     = params.gtf     ? Channel.fromPath(params.gtf, checkIfExists: true).first()     : Channel.value(file('NO_GTF'))
-    ch_tx2gene_opt = params.tx2gene ? Channel.fromPath(params.tx2gene, checkIfExists: true).first() : Channel.value(file('NO_TX2GENE'))
-    ch_salmon_in   = run_salmon ? ch_salmon_quants : Channel.value(file('NO_SALMON'))
-    ch_fc_in       = run_bam    ? ch_fc_counts     : Channel.value(file('NO_FC'))
+    ch_gtf_opt      = params.gtf     ? Channel.fromPath(params.gtf, checkIfExists: true).first()     : Channel.value(file('NO_GTF'))
+    ch_tx2gene_opt  = params.tx2gene ? Channel.fromPath(params.tx2gene, checkIfExists: true).first() : Channel.value(file('NO_TX2GENE'))
+    ch_salmon_in    = run_salmon   ? ch_salmon_quants   : Channel.value(file('NO_SALMON'))
+    ch_kallisto_in  = run_kallisto ? ch_kallisto_quants : Channel.value(file('NO_KALLISTO'))
+    ch_fc_in        = run_bam      ? ch_fc_counts       : Channel.value(file('NO_FC'))
 
     MERGE_COUNTS(
         ch_samplesheet.first(),
         ch_gtf_opt,
         ch_tx2gene_opt,
         ch_salmon_in,
+        ch_kallisto_in,
         ch_fc_in
     )
 

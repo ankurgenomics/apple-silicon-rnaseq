@@ -2,7 +2,8 @@
 
 An end-to-end **Nextflow DSL2** bulk RNA-seq pipeline built specifically for **macOS Apple Silicon (M1 / M2 / M3 / M4 / M5 Pro, Max, and Ultra)**, featuring:
 
-- **Selectable Aligners (`--aligner`)**: Choose `both` (**Salmon + STAR + featureCounts**), `salmon` (fastest, ~4–8 GB RAM), `star` (splice-aware BAMs, ~32 GB RAM), `hisat2` (low-RAM BAMs ~8 GB for 16–32 GB Macs), or `salmon_hisat2`
+- **Selectable Aligners (`--aligner`)**: Choose `both` (**Salmon + STAR + featureCounts**), `salmon` (fastest stable, ~4–8 GB RAM), `metalkallisto` (**⚡ Experimental Apple Metal GPU pseudoalignment** from `pachterlab/kallisto` `metal` branch), `metalkallisto_star`, `star` (splice-aware BAMs, ~32 GB RAM), `hisat2` (low-RAM BAMs ~8 GB for 16–32 GB Macs), or `salmon_hisat2`
+- **No-Code Mac Experience**: Double-click **`Install_On_Mac.command`** once and **`Launch_RNAseq_GUI.command`** anytime — see **[BEGINNER_GUIDE_MAC.md](BEGINNER_GUIDE_MAC.md)** for a complete zero-terminal walkthrough!
 - **Apple Silicon STAR Speedups**: Parallel `pigz -dc` FASTQ decompression (`--star_use_pigz`), fast BAM compression (`--star_bam_compression 1`), Performance (P) core thread pinning, and warm Unified RAM page-cache scheduling (`--star_max_forks 1`)
 - **Explicit Unified Memory & Apple GPU utilization controls** (`--max_cpus`, `--max_memory`, `--gpu_memory_fraction`, `--gpu_memory_limit_gb`, plus ready-to-use Mac RAM tier presets)
 - **Apple Metal GPU Acceleration** via **Apple MLX** and **PyTorch MPS** for downstream matrix normalization, variance selection, SVD/PCA, and sample correlation analytics

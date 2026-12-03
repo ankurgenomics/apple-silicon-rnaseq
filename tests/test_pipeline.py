@@ -89,6 +89,28 @@ class TestPipelineEndToEnd(unittest.TestCase):
             pd.DataFrame(rows).to_csv(sdir / "quant.sf", sep="\t", index=False)
             self.salmon_dirs.append(sdir)
 
+        # Synthetic MetalKallisto / Kallisto abundance.tsv directories
+        self.kallisto_dirs = []
+        for idx, s in enumerate(self.samples):
+            kdir = self.tmp / "metalkallisto" / s
+            kdir.mkdir(parents=True, exist_ok=True)
+            krows = []
+            for g in range(1, 61):
+                base = 100.0 if g > 20 else (300.0 if (g <= 10 and idx >= 4) else (25.0 if (11 <= g <= 20 and idx >= 4) else 100.0))
+                for t in (1, 2):
+                    est = float(rng.poisson(base))
+                    krows.append(
+                        {
+                            "target_id": f"TX_{g:03d}.{t}",
+                            "length": 1000,
+                            "eff_length": 850.0,
+                            "est_counts": est,
+                            "tpm": est * 2.0,
+                        }
+                    )
+            pd.DataFrame(krows).to_csv(kdir / "abundance.tsv", sep="\t", index=False)
+            self.kallisto_dirs.append(kdir)
+
         # Synthetic Subread featureCounts table
         self.fc_file = self.tmp / "featurecounts_gene_counts.txt"
         fc_rows = []
@@ -124,6 +146,7 @@ class TestPipelineEndToEnd(unittest.TestCase):
             "--samplesheet", str(self.samplesheet),
             "--gtf", str(self.gtf),
             "--salmon-dirs", *[str(d) for d in self.salmon_dirs],
+            "--kallisto-dirs", *[str(d) for d in self.kallisto_dirs],
             "--featurecounts", str(self.fc_file),
             "--primary-source", "auto",
             "--outdir", str(out_dir),
@@ -135,6 +158,8 @@ class TestPipelineEndToEnd(unittest.TestCase):
             "primary_gene_tpm.csv",
             "salmon_gene_counts.csv",
             "salmon_gene_tpm.csv",
+            "metalkallisto_gene_counts.csv",
+            "metalkallisto_gene_tpm.csv",
             "star_fc_gene_counts.csv",
             "star_fc_gene_tpm.csv",
             "count_summary.json",
@@ -144,6 +169,7 @@ class TestPipelineEndToEnd(unittest.TestCase):
         summary = json.loads((out_dir / "count_summary.json").read_text(encoding="utf-8"))
         self.assertEqual(summary["primary_source"], "star_featurecounts")
         self.assertEqual(summary["salmon_genes"], 60)
+        self.assertEqual(summary["metalkallisto_genes"], 60)
         self.assertEqual(summary["star_fc_genes"], 60)
 
         # Verify TPM columns sum to ~1,000,000
@@ -224,13 +250,14 @@ class TestPipelineEndToEnd(unittest.TestCase):
         data = yaml.safe_load(env_yml.read_text(encoding="utf-8"))
         self.assertIn("dependencies", data)
         deps_str = " ".join(str(d) for d in data["dependencies"])
-        for tool in ["salmon", "star", "hisat2", "subread", "fastp", "fastqc", "samtools", "pigz", "multiqc", "nextflow"]:
+        for tool in ["salmon", "kallisto", "star", "hisat2", "subread", "fastp", "fastqc", "samtools", "pigz", "cmake", "multiqc", "nextflow"]:
             self.assertIn(tool, deps_str)
 
-        # Ensure all shell scripts have LF line endings (no CRLF that breaks macOS bash)
-        for sh_file in PROJECT_ROOT.rglob("*.sh"):
-            raw = sh_file.read_bytes()
-            self.assertNotIn(b"\r\n", raw, f"CRLF line endings found in {sh_file}")
+        # Ensure all shell & macOS .command scripts have LF line endings (no CRLF that breaks macOS bash)
+        for pattern in ("*.sh", "*.command"):
+            for sh_file in PROJECT_ROOT.rglob(pattern):
+                raw = sh_file.read_bytes()
+                self.assertNotIn(b"\r\n", raw, f"CRLF line endings found in {sh_file}")
 
     def test_4_nextflow_modules_and_configs(self):
         import re

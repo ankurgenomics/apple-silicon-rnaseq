@@ -23,11 +23,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install numpy pandas scipy scikit-learn matplotlib seaborn pydeseq2 pyyaml psutil streamlit
 
-      - name: Check bash script syntax
+      - name: Check bash & macOS .command script syntax
         run: |
           bash -n bin/mac_gpu_config.sh
           bash -n scripts/setup_mac.sh
           bash -n scripts/launch_gui.sh
+          bash -n scripts/build_metalkallisto_mac.sh
+          bash -n Install_On_Mac.command
+          bash -n Launch_RNAseq_GUI.command
 
       - name: Compile Python scripts
         run: |
