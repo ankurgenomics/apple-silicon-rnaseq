@@ -20,5 +20,8 @@ matplotlib>=3.9.0
 seaborn>=0.13.0
 psutil>=6.0.0
 
+# Parallel gzip decompression for STAR (true multi-core .fastq.gz reading, 2-4x faster I/O)
+rapidgzip>=0.13.0
+
 # Point-and-Click Local GUI Launcher
 streamlit>=1.38.0

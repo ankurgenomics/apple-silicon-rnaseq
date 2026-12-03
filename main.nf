@@ -6,11 +6,11 @@ nextflow.enable.dsl = 2
     Apple Silicon GPU-Focused End-to-End Bulk RNA-seq Pipeline
 ========================================================================================
     Aligner modes (--aligner):
-      - both               : Salmon + STAR + featureCounts (default)
+      - both               : Salmon + STAR (Turbo) + featureCounts/GeneCounts
       - salmon             : Salmon only (fastest CPU/UMA, ~4-8 GB RAM)
       - metalkallisto      : Apple Metal GPU pseudoalignment (pachterlab/kallisto metal)
-      - metalkallisto_star : Apple Metal GPU pseudoalignment + STAR & featureCounts BAMs
-      - star               : STAR + featureCounts (splice-aware BAMs, ~32 GB RAM for human)
+      - metalkallisto_star : Apple Metal GPU pseudoalignment + STAR (Turbo) BAMs
+      - star               : STAR (Turbo) + GeneCounts/featureCounts (~32 GB RAM for human)
       - hisat2             : HISAT2 + featureCounts (low-RAM BAMs ~8 GB, ideal for 16-32 GB Macs)
       - salmon_hisat2      : Salmon + HISAT2 + featureCounts (fast quant + low-RAM BAMs)
 ========================================================================================
@@ -61,7 +61,7 @@ def validateParams() {
             error "ERROR: STAR mode requires either --star_index or --genome_fasta"
         }
         if (!params.gtf) {
-            error "ERROR: --gtf is required for STAR alignment and featureCounts"
+            error "ERROR: --gtf is required for STAR alignment and GeneCounts/featureCounts"
         }
     }
     if (run_hisat2) {
@@ -83,8 +83,8 @@ log.info """
 ================================================================================
   Input samplesheet   : ${params.input}
   Output directory    : ${params.outdir}
-  Aligner mode        : ${params.aligner}
-  BAM compression     : level ${params.star_bam_compression} (pigz: ${params.star_use_pigz})
+  Aligner mode        : ${params.aligner} | QC tool: ${params.qc_tool}
+  STAR Turbo options  : decomp=${params.star_decompressor}, stream_sort=${params.star_stream_samtools_sort}, BAM_comp=${params.star_bam_compression}, skip_fc=${params.skip_featurecounts}
   Unified RAM cap     : ${params.max_memory}
   CPU thread cap      : ${params.max_cpus}
   Apple GPU enabled   : ${params.gpu_enabled} (backend: ${params.gpu_backend})
@@ -94,7 +94,6 @@ log.info """
 
 // =====================================================================================
 // Helper: Parse Samplesheet CSV
-// Columns: sample,fastq_1,fastq_2,condition[,batch]
 // =====================================================================================
 def parseSamplesheet(csvPath) {
     return Channel
@@ -129,17 +128,18 @@ workflow {
     def run_star     = params.aligner in ['star', 'both', 'metalkallisto_star']
     def run_hisat2   = params.aligner in ['hisat2', 'salmon_hisat2']
     def run_bam      = run_star || run_hisat2
+    def run_fc       = run_hisat2 || (run_star && !params.skip_featurecounts)
 
     ch_samplesheet = Channel.fromPath(params.input, checkIfExists: true)
     ch_reads       = parseSamplesheet(params.input)
     ch_multiqc     = Channel.empty()
 
     // ---------------------------------------------------------------------------------
-    // 1. Raw Read QC (FastQC)
+    // 1. Raw Read QC (C++ falco 5-10x faster -> FastQC fallback)
     // ---------------------------------------------------------------------------------
     if (!params.skip_fastqc) {
         FASTQC_RAW(ch_reads)
-        ch_multiqc = ch_multiqc.mix(FASTQC_RAW.out.zip.map { meta, files -> files })
+        ch_multiqc = ch_multiqc.mix(FASTQC_RAW.out.multiqc_files.map { meta, files -> files })
     }
 
     // ---------------------------------------------------------------------------------
@@ -152,14 +152,14 @@ workflow {
 
         if (!params.skip_fastqc) {
             FASTQC_TRIMMED(ch_clean_reads)
-            ch_multiqc = ch_multiqc.mix(FASTQC_TRIMMED.out.zip.map { meta, files -> files })
+            ch_multiqc = ch_multiqc.mix(FASTQC_TRIMMED.out.multiqc_files.map { meta, files -> files })
         }
     } else {
         ch_clean_reads = ch_reads
     }
 
     // ---------------------------------------------------------------------------------
-    // 3A. Salmon Pseudo-Alignment / Quantification (ARM64-native, fast CPU/UMA)
+    // 3A. Salmon Pseudo-Alignment / Quantification
     // ---------------------------------------------------------------------------------
     ch_salmon_quants = Channel.empty()
     if (run_salmon) {
@@ -176,7 +176,7 @@ workflow {
     }
 
     // ---------------------------------------------------------------------------------
-    // 3B. MetalKallisto Apple Metal GPU Pseudo-Alignment (falls back to CPU kallisto)
+    // 3B. MetalKallisto Apple Metal GPU Pseudo-Alignment
     // ---------------------------------------------------------------------------------
     ch_kallisto_quants = Channel.empty()
     if (run_kallisto) {
@@ -193,9 +193,10 @@ workflow {
     }
 
     // ---------------------------------------------------------------------------------
-    // 3C. BAM Alignment (STAR or HISAT2) + Samtools + featureCounts
+    // 3C. True Splice-Aware BAM Alignment (STAR Turbo or HISAT2) + Samtools + Counts
     // ---------------------------------------------------------------------------------
-    ch_fc_counts = Channel.empty()
+    ch_fc_counts     = Channel.empty()
+    ch_star_gc_files = Channel.empty()
     if (run_bam) {
         ch_gtf = Channel.fromPath(params.gtf, checkIfExists: true).first()
 
@@ -207,8 +208,11 @@ workflow {
                 ch_star_idx  = STAR_INDEX(ch_genome_fa, ch_gtf).index.first()
             }
             STAR_ALIGN(ch_clean_reads, ch_star_idx, ch_gtf)
-            ch_aligned_bams = STAR_ALIGN.out.bam
-            ch_multiqc      = ch_multiqc.mix(STAR_ALIGN.out.log_final.map { meta, f -> f })
+            ch_aligned_bams  = STAR_ALIGN.out.bam
+            ch_aligned_pair  = STAR_ALIGN.out.bam.join(STAR_ALIGN.out.bai)
+            ch_star_gc_files = STAR_ALIGN.out.gene_counts.map { meta, f -> f }.collect()
+            ch_multiqc       = ch_multiqc.mix(STAR_ALIGN.out.log_final.map { meta, f -> f })
+            ch_multiqc       = ch_multiqc.mix(STAR_ALIGN.out.gene_counts.map { meta, f -> f })
         } else {
             if (params.hisat2_index) {
                 ch_hisat2_idx = Channel.fromPath(params.hisat2_index, checkIfExists: true).first()
@@ -218,26 +222,30 @@ workflow {
             }
             HISAT2_ALIGN(ch_clean_reads, ch_hisat2_idx)
             ch_aligned_bams = HISAT2_ALIGN.out.bam
+            ch_aligned_pair = HISAT2_ALIGN.out.bam.join(HISAT2_ALIGN.out.bai)
             ch_multiqc      = ch_multiqc.mix(HISAT2_ALIGN.out.summary.map { meta, f -> f })
         }
 
-        SAMTOOLS_INDEX(ch_aligned_bams)
-        ch_all_bams = ch_aligned_bams.map { meta, bam -> bam }.collect()
-        FEATURECOUNTS(ch_all_bams, ch_gtf)
+        SAMTOOLS_INDEX(ch_aligned_pair)
+        ch_multiqc = ch_multiqc.mix(SAMTOOLS_INDEX.out.flagstat.map { meta, f -> f })
 
-        ch_fc_counts = FEATURECOUNTS.out.counts
-        ch_multiqc   = ch_multiqc.mix(SAMTOOLS_INDEX.out.flagstat.map { meta, f -> f })
-        ch_multiqc   = ch_multiqc.mix(FEATURECOUNTS.out.summary)
+        if (run_fc) {
+            ch_all_bams = ch_aligned_bams.map { meta, bam -> bam }.collect()
+            FEATURECOUNTS(ch_all_bams, ch_gtf)
+            ch_fc_counts = FEATURECOUNTS.out.counts
+            ch_multiqc   = ch_multiqc.mix(FEATURECOUNTS.out.summary)
+        }
     }
 
     // ---------------------------------------------------------------------------------
-    // 4. Merge Count & TPM Matrices (Salmon, MetalKallisto, and/or featureCounts)
+    // 4. Merge Count & TPM Matrices (Salmon, MetalKallisto, STAR GeneCounts, featureCounts)
     // ---------------------------------------------------------------------------------
     ch_gtf_opt      = params.gtf     ? Channel.fromPath(params.gtf, checkIfExists: true).first()     : Channel.value(file('NO_GTF'))
     ch_tx2gene_opt  = params.tx2gene ? Channel.fromPath(params.tx2gene, checkIfExists: true).first() : Channel.value(file('NO_TX2GENE'))
     ch_salmon_in    = run_salmon   ? ch_salmon_quants   : Channel.value(file('NO_SALMON'))
     ch_kallisto_in  = run_kallisto ? ch_kallisto_quants : Channel.value(file('NO_KALLISTO'))
-    ch_fc_in        = run_bam      ? ch_fc_counts       : Channel.value(file('NO_FC'))
+    ch_stargc_in    = run_star     ? ch_star_gc_files   : Channel.value(file('NO_STARGC'))
+    ch_fc_in        = run_fc       ? ch_fc_counts       : Channel.value(file('NO_FC'))
 
     MERGE_COUNTS(
         ch_samplesheet.first(),
@@ -245,6 +253,7 @@ workflow {
         ch_tx2gene_opt,
         ch_salmon_in,
         ch_kallisto_in,
+        ch_stargc_in,
         ch_fc_in
     )
 

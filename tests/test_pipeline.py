@@ -111,6 +111,22 @@ class TestPipelineEndToEnd(unittest.TestCase):
             pd.DataFrame(krows).to_csv(kdir / "abundance.tsv", sep="\t", index=False)
             self.kallisto_dirs.append(kdir)
 
+        # Synthetic STAR --quantMode GeneCounts (*.ReadsPerGene.out.tab)
+        self.star_gc_files = []
+        for idx, s in enumerate(self.samples):
+            gc_fp = self.tmp / f"{s}.ReadsPerGene.out.tab"
+            lines = [
+                "N_unmapped\t10\t10\t10",
+                "N_multimapping\t5\t5\t5",
+                "N_noFeature\t20\t20\t20",
+                "N_ambiguous\t2\t2\t2",
+            ]
+            for g in range(1, 61):
+                c_val = int(rng.poisson(120 if g > 20 else (400 if (g <= 10 and idx >= 4) else (30 if (11 <= g <= 20 and idx >= 4) else 120))))
+                lines.append(f"GENE_{g:03d}\t{c_val}\t{c_val}\t{c_val}")
+            gc_fp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            self.star_gc_files.append(gc_fp)
+
         # Synthetic Subread featureCounts table
         self.fc_file = self.tmp / "featurecounts_gene_counts.txt"
         fc_rows = []
@@ -147,6 +163,7 @@ class TestPipelineEndToEnd(unittest.TestCase):
             "--gtf", str(self.gtf),
             "--salmon-dirs", *[str(d) for d in self.salmon_dirs],
             "--kallisto-dirs", *[str(d) for d in self.kallisto_dirs],
+            "--star-genecounts", *[str(f) for f in self.star_gc_files],
             "--featurecounts", str(self.fc_file),
             "--primary-source", "auto",
             "--outdir", str(out_dir),
@@ -160,6 +177,8 @@ class TestPipelineEndToEnd(unittest.TestCase):
             "salmon_gene_tpm.csv",
             "metalkallisto_gene_counts.csv",
             "metalkallisto_gene_tpm.csv",
+            "star_genecounts_gene_counts.csv",
+            "star_genecounts_gene_tpm.csv",
             "star_fc_gene_counts.csv",
             "star_fc_gene_tpm.csv",
             "count_summary.json",
@@ -170,6 +189,7 @@ class TestPipelineEndToEnd(unittest.TestCase):
         self.assertEqual(summary["primary_source"], "star_featurecounts")
         self.assertEqual(summary["salmon_genes"], 60)
         self.assertEqual(summary["metalkallisto_genes"], 60)
+        self.assertEqual(summary["star_genecounts_genes"], 60)
         self.assertEqual(summary["star_fc_genes"], 60)
 
         # Verify TPM columns sum to ~1,000,000
@@ -250,7 +270,7 @@ class TestPipelineEndToEnd(unittest.TestCase):
         data = yaml.safe_load(env_yml.read_text(encoding="utf-8"))
         self.assertIn("dependencies", data)
         deps_str = " ".join(str(d) for d in data["dependencies"])
-        for tool in ["salmon", "kallisto", "star", "hisat2", "subread", "fastp", "fastqc", "samtools", "pigz", "cmake", "multiqc", "nextflow"]:
+        for tool in ["falco", "salmon", "kallisto", "star", "hisat2", "subread", "fastp", "fastqc", "samtools", "pigz", "cmake", "multiqc", "nextflow"]:
             self.assertIn(tool, deps_str)
 
         # Ensure all shell & macOS .command scripts have LF line endings (no CRLF that breaks macOS bash)

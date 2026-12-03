@@ -11,15 +11,16 @@ dependencies:
   - python=3.11
   - openjdk>=17
   - nextflow>=24.04
-  - fastqc
+  - falco            # C++ drop-in replacement for FastQC (5-10x faster, MultiQC compatible)
+  - fastqc           # fallback QC tool
   - fastp
   - salmon>=1.10
   - kallisto>=0.50
   - star>=2.7.11
   - hisat2>=2.2.1
   - subread          # provides featureCounts
-  - samtools>=1.19
-  - pigz             # parallel gzip decompression for faster STAR FASTQ reading
+  - samtools>=1.19   # built with libdeflate on conda-forge/bioconda for fast BAM sorting
+  - pigz             # fallback gzip tool
   - cmake            # needed if compiling experimental metalkallisto on Apple Silicon
   - multiqc>=1.21
   - pip

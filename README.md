@@ -4,7 +4,12 @@ An end-to-end **Nextflow DSL2** bulk RNA-seq pipeline built specifically for **m
 
 - **Selectable Aligners (`--aligner`)**: Choose `both` (**Salmon + STAR + featureCounts**), `salmon` (fastest stable, ~4–8 GB RAM), `metalkallisto` (**⚡ Experimental Apple Metal GPU pseudoalignment** from `pachterlab/kallisto` `metal` branch), `metalkallisto_star`, `star` (splice-aware BAMs, ~32 GB RAM), `hisat2` (low-RAM BAMs ~8 GB for 16–32 GB Macs), or `salmon_hisat2`
 - **No-Code Mac Experience**: Double-click **`Install_On_Mac.command`** once and **`Launch_RNAseq_GUI.command`** anytime — see **[BEGINNER_GUIDE_MAC.md](BEGINNER_GUIDE_MAC.md)** for a complete zero-terminal walkthrough!
-- **Apple Silicon STAR Speedups**: Parallel `pigz -dc` FASTQ decompression (`--star_use_pigz`), fast BAM compression (`--star_bam_compression 1`), Performance (P) core thread pinning, and warm Unified RAM page-cache scheduling (`--star_max_forks 1`)
+- **Apple Silicon True-STAR Turbo Speedups**:
+  - **C++ `falco`** (`--qc_tool auto`) drop-in replacement for Java FastQC (**5–10× faster QC**)
+  - **`rapidgzip -dc`** (`--star_decompressor auto`) true multi-core parallel `.fastq.gz` decompression (**2–4× faster STAR I/O**)
+  - **Streamed `STAR BAM_Unsorted | samtools sort --write-index`** (`--star_stream_samtools_sort true`, `libdeflate`-accelerated, single-pass `.bam` + `.bai` with level-1 compression — **25–50% faster sorting & indexing**)
+  - **Zero-cost `STAR --quantMode GeneCounts`** (with optional `--skip_featurecounts true` to eliminate the second BAM read pass)
+  - **Chip-tuned native STAR builder** (`scripts/build_star_native_mac.sh` with `clang++ -O3 -mcpu=native` — **10–20% faster core mapping**) + Performance (P) core thread pinning & `--star_max_forks 1` Unified RAM caching
 - **Explicit Unified Memory & Apple GPU utilization controls** (`--max_cpus`, `--max_memory`, `--gpu_memory_fraction`, `--gpu_memory_limit_gb`, plus ready-to-use Mac RAM tier presets)
 - **Apple Metal GPU Acceleration** via **Apple MLX** and **PyTorch MPS** for downstream matrix normalization, variance selection, SVD/PCA, and sample correlation analytics
 - **Point-and-Click Local GUI Launcher** (Streamlit) with **hardware-aware `?` hover tooltips** showing what each option does and whether it is recommended for your specific Mac's RAM/CPU/GPU

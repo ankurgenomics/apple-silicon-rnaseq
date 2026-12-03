@@ -29,6 +29,7 @@ jobs:
           bash -n scripts/setup_mac.sh
           bash -n scripts/launch_gui.sh
           bash -n scripts/build_metalkallisto_mac.sh
+          bash -n scripts/build_star_native_mac.sh
           bash -n Install_On_Mac.command
           bash -n Launch_RNAseq_GUI.command
 

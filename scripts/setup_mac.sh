@@ -53,7 +53,7 @@ except Exception as e:
     print(f"PyTorch check: {e}")
 PY
 
-for tool in nextflow fastqc fastp salmon STAR hisat2 featureCounts samtools pigz multiqc streamlit; do
+for tool in nextflow falco fastqc fastp salmon kallisto STAR hisat2 featureCounts samtools rapidgzip pigz multiqc streamlit; do
     if command -v "${tool}" >/dev/null 2>&1; then
         echo "  [OK] ${tool} -> $(command -v "${tool}")"
     else

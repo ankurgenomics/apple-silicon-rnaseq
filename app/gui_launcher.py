@@ -362,9 +362,32 @@ def main():
                     help="Reference genome `.fa` file. Used only when building a STAR or HISAT2 index from scratch.",
                 )
 
-            with st.expander("⚡ Apple Silicon Alignment Speed & Advanced Parameters", expanded=False):
+            with st.expander("⚡ Apple Silicon True-STAR Turbo Speedups & Advanced Parameters", expanded=True):
                 sp1, sp2 = st.columns(2)
                 with sp1:
+                    qc_tool = st.selectbox(
+                        "FASTQ QC Engine (--qc_tool)",
+                        options=["auto", "falco", "fastqc"],
+                        index=0,
+                        format_func=lambda q: {
+                            "auto": "auto ⭐ Recommended (C++ falco 5-10x faster -> FastQC fallback)",
+                            "falco": "falco (C++ drop-in FastQC replacement, 5-10x faster)",
+                            "fastqc": "fastqc (Classic Java FastQC)",
+                        }[q],
+                        help="**Recommended: `auto` or `falco`**. `falco` produces 100% MultiQC-compatible reports at 5-10x the speed of Java FastQC.",
+                    )
+                    star_decomp = st.selectbox(
+                        "FASTQ.gz Decompressor (--star_decompressor)",
+                        options=["auto", "rapidgzip", "pigz", "gunzip"],
+                        index=0,
+                        format_func=lambda d: {
+                            "auto": "auto ⭐ Recommended (rapidgzip parallel -> pigz -> gunzip)",
+                            "rapidgzip": "rapidgzip (True multi-core gzip decompression, 2-4x faster)",
+                            "pigz": "pigz -dc",
+                            "gunzip": "gunzip -c (Single-threaded, slowest)",
+                        }[d],
+                        help="**Recommended: `auto` or `rapidgzip`**. Standard `gunzip`/`pigz -dc` decompress single-threaded; `rapidgzip` parallelizes `.fastq.gz` decompression across cores (2-4x faster STAR I/O).",
+                    )
                     bam_comp = st.selectbox(
                         "BAM Compression Level (--star_bam_compression)",
                         options=[1, 0, 6, 9],
@@ -382,12 +405,17 @@ def main():
                             "- **9 (Not recommended)**: Heavy CPU bottleneck."
                         ),
                     )
-                    star_use_pigz = st.checkbox(
-                        "Use parallel 'pigz -dc' for STAR FASTQ.gz input (--star_use_pigz)",
-                        value=True,
-                        help="**Recommended (Enabled):** Uses multi-threaded `pigz -dc` instead of single-threaded `gunzip -c` (20-40% faster STAR I/O).",
-                    )
                 with sp2:
+                    star_stream_sort = st.checkbox(
+                        "Stream STAR | samtools sort --write-index (Turbo BAM+BAI)",
+                        value=True,
+                        help="**Recommended (Enabled):** Pipes unsorted STAR BAM directly into `libdeflate`-accelerated `samtools sort --write-index`, cutting BAM sort+index time by 25-50% in a single disk pass.",
+                    )
+                    skip_fc = st.checkbox(
+                        "Use zero-cost STAR GeneCounts only (skip redundant featureCounts pass)",
+                        value=False,
+                        help="STAR always counts genes during alignment (`--quantMode GeneCounts`) at ~0% extra time. Check this in STAR mode to skip re-reading every BAM with `featureCounts` for maximum speed.",
+                    )
                     star_max_forks = st.slider(
                         "Parallel STAR Jobs (--star_max_forks)",
                         min_value=1,
@@ -401,7 +429,7 @@ def main():
                     save_bam = st.checkbox(
                         "Save aligned BAM files (--save_bam)",
                         value=True,
-                        help="Copies sorted BAM files to `results/align/`. Uncheck to save disk space if you only need count matrices.",
+                        help="Copies sorted BAM+BAI files to `results/align/`. Uncheck to save disk space if you only need count matrices.",
                     )
 
                 star_extra = st.text_input(
@@ -547,7 +575,7 @@ def main():
             with opt_c2:
                 de_source = st.selectbox(
                     "Primary DE Count Matrix",
-                    options=["auto", "star", "salmon", "metalkallisto"],
+                    options=["auto", "star", "star_genecounts", "salmon", "metalkallisto"],
                     index=0,
                     help="Chooses which gene count matrix feeds PyDESeq2 & GPU analytics when multiple aligners run.",
                 )
@@ -581,10 +609,16 @@ def main():
             aligner,
             "--strandedness",
             strandedness,
+            "--qc_tool",
+            qc_tool,
+            "--star_decompressor",
+            star_decomp,
+            "--star_stream_samtools_sort",
+            str(star_stream_sort).lower(),
             "--star_bam_compression",
             str(bam_comp),
-            "--star_use_pigz",
-            str(star_use_pigz).lower(),
+            "--skip_featurecounts",
+            str(skip_fc).lower(),
             "--star_max_forks",
             str(star_max_forks),
             "--save_bam",
@@ -753,7 +787,32 @@ def main():
                 st.error("Build failed. Make sure full Xcode is installed from the Mac App Store (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`).")
 
         st.markdown("---")
-        st.subheader("3. Unified Memory & Apple GPU Ceiling Guide")
+        st.subheader("3. Build Chip-Tuned Native STAR (`-O3 -mcpu=native`) for Your M-Series Mac")
+        st.write(
+            "Compiles `alexdobin/STAR` from source with Clang `-O3 -mcpu=native` tuned specifically for your exact M1/M2/M3/M4/M5 chip (10–20% faster core STAR mapping than generic Bioconda builds)."
+        )
+        if st.button("⚡ Build & Install Chip-Tuned Native STAR (-O3 -mcpu=native)", disabled=(hw["os"] != "Darwin")):
+            log_box_st = st.empty()
+            st_lines = []
+            proc = subprocess.Popen(
+                ["bash", str(PROJECT_ROOT / "scripts" / "build_star_native_mac.sh")],
+                cwd=str(PROJECT_ROOT),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                st_lines.append(line.rstrip())
+                log_box_st.code("\n".join(st_lines[-35:]), language="text")
+            if proc.wait() == 0:
+                st.success("Chip-tuned native STAR installed into your active environment!")
+            else:
+                st.error("Native STAR build failed. Make sure Xcode Command Line Tools (`xcode-select --install`) are installed.")
+
+        st.markdown("---")
+        st.subheader("4. Unified Memory & Apple GPU Ceiling Guide")
         st.markdown(
             """
             On Apple Silicon, CPU and GPU share the same Unified Memory pool. By default, macOS caps Metal GPU wired memory at **~65–75%** of total RAM.

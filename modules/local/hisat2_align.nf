@@ -2,15 +2,16 @@ process HISAT2_ALIGN {
     tag "$meta.id"
     label 'process_medium'
 
-    publishDir "${params.outdir}/align/hisat2", mode: 'copy', pattern: "*.{bam,summary.txt}", enabled: params.save_bam
+    publishDir "${params.outdir}/align/hisat2", mode: 'copy', pattern: "*.{bam,bai,summary.txt}", enabled: params.save_bam
 
     input:
     tuple val(meta), path(reads)
     path index
 
     output:
-    tuple val(meta), path("${meta.id}.Aligned.sortedByCoord.out.bam"), emit: bam
-    tuple val(meta), path("${meta.id}.hisat2.summary.txt"),            emit: summary
+    tuple val(meta), path("${meta.id}.Aligned.sortedByCoord.out.bam"),     emit: bam
+    tuple val(meta), path("${meta.id}.Aligned.sortedByCoord.out.bam.bai"), emit: bai
+    tuple val(meta), path("${meta.id}.hisat2.summary.txt"),                emit: summary
 
     script:
     def strand_arg = params.strandedness == 'forward' ? (meta.single_end ? '--rna-strandness F' : '--rna-strandness FR') :
@@ -31,7 +32,8 @@ process HISAT2_ALIGN {
     | samtools sort \\
         -@ ${sort_threads} \\
         -l ${params.star_bam_compression} \\
-        -o ${meta.id}.Aligned.sortedByCoord.out.bam \\
+        --write-index \\
+        -o "${meta.id}.Aligned.sortedByCoord.out.bam##idx##${meta.id}.Aligned.sortedByCoord.out.bam.bai" \\
         -
     """
 }
