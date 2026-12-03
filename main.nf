@@ -5,17 +5,12 @@ nextflow.enable.dsl = 2
 ========================================================================================
     Apple Silicon GPU-Focused End-to-End Bulk RNA-seq Pipeline
 ========================================================================================
-    Usage:
-      nextflow run main.nf -profile local_env,mac_64gb \
-        --input assets/samplesheet.example.csv \
-        --aligner both \
-        --genome_fasta ref/genome.fa \
-        --transcriptome_fasta ref/transcripts.fa \
-        --gtf ref/genes.gtf \
-        --max_cpus 12 \
-        --max_memory 54.GB \
-        --gpu_memory_fraction 0.70 \
-        --outdir results
+    Aligner modes (--aligner):
+      - both          : Salmon + STAR + featureCounts (default)
+      - salmon        : Salmon only (fastest, ~4-8 GB RAM)
+      - star          : STAR + featureCounts (splice-aware BAMs, ~32 GB RAM for human)
+      - hisat2        : HISAT2 + featureCounts (low-RAM BAMs ~8 GB, ideal for 16-32 GB Macs)
+      - salmon_hisat2 : Salmon + HISAT2 + featureCounts (fast quant + low-RAM BAMs)
 ========================================================================================
 */
 
@@ -26,6 +21,8 @@ include { SALMON_INDEX             } from './modules/local/salmon_index'
 include { SALMON_QUANT             } from './modules/local/salmon_quant'
 include { STAR_INDEX               } from './modules/local/star_index'
 include { STAR_ALIGN               } from './modules/local/star_align'
+include { HISAT2_INDEX             } from './modules/local/hisat2_index'
+include { HISAT2_ALIGN             } from './modules/local/hisat2_align'
 include { SAMTOOLS_INDEX           } from './modules/local/samtools_index'
 include { FEATURECOUNTS            } from './modules/local/featurecounts'
 include { MERGE_COUNTS             } from './modules/local/merge_counts'
@@ -37,21 +34,34 @@ include { MULTIQC                  } from './modules/local/multiqc'
 // Startup Banner & Parameter Validation
 // =====================================================================================
 def validateParams() {
+    def valid_aligners = ['salmon', 'star', 'both', 'hisat2', 'salmon_hisat2']
     if (!params.input) {
         error "ERROR: --input samplesheet CSV is required. See assets/samplesheet.example.csv"
     }
-    if (!(params.aligner in ['salmon', 'star', 'both'])) {
-        error "ERROR: --aligner must be one of: 'salmon', 'star', 'both'. Got: '${params.aligner}'"
+    if (!(params.aligner in valid_aligners)) {
+        error "ERROR: --aligner must be one of ${valid_aligners}. Got: '${params.aligner}'"
     }
-    if (params.aligner in ['salmon', 'both'] && !params.salmon_index && !params.transcriptome_fasta) {
-        error "ERROR: For Salmon mode, provide either --salmon_index or --transcriptome_fasta"
+    def run_salmon = params.aligner in ['salmon', 'both', 'salmon_hisat2']
+    def run_star   = params.aligner in ['star', 'both']
+    def run_hisat2 = params.aligner in ['hisat2', 'salmon_hisat2']
+
+    if (run_salmon && !params.salmon_index && !params.transcriptome_fasta) {
+        error "ERROR: Salmon mode requires either --salmon_index or --transcriptome_fasta"
     }
-    if (params.aligner in ['star', 'both']) {
+    if (run_star) {
         if (!params.star_index && !params.genome_fasta) {
-            error "ERROR: For STAR mode, provide either --star_index or --genome_fasta"
+            error "ERROR: STAR mode requires either --star_index or --genome_fasta"
         }
         if (!params.gtf) {
             error "ERROR: --gtf is required for STAR alignment and featureCounts"
+        }
+    }
+    if (run_hisat2) {
+        if (!params.hisat2_index && !params.genome_fasta) {
+            error "ERROR: HISAT2 mode requires either --hisat2_index or --genome_fasta"
+        }
+        if (!params.gtf) {
+            error "ERROR: --gtf is required for HISAT2 + featureCounts"
         }
     }
     if (params.gpu_memory_fraction <= 0 || params.gpu_memory_fraction > 0.95) {
@@ -65,12 +75,12 @@ log.info """
 ================================================================================
   Input samplesheet   : ${params.input}
   Output directory    : ${params.outdir}
-  Aligner mode        : ${params.aligner} (Salmon + STAR/featureCounts)
+  Aligner mode        : ${params.aligner}
+  BAM compression     : level ${params.star_bam_compression} (pigz: ${params.star_use_pigz})
   Unified RAM cap     : ${params.max_memory}
   CPU thread cap      : ${params.max_cpus}
   Apple GPU enabled   : ${params.gpu_enabled} (backend: ${params.gpu_backend})
   GPU memory fraction : ${params.gpu_memory_fraction} (limit GB: ${params.gpu_memory_limit_gb ?: 'auto'})
-  GPU concurrency     : ${params.gpu_max_forks}
 ================================================================================
 """.stripIndent()
 
@@ -106,6 +116,11 @@ def parseSamplesheet(csvPath) {
 workflow {
     validateParams()
 
+    def run_salmon = params.aligner in ['salmon', 'both', 'salmon_hisat2']
+    def run_star   = params.aligner in ['star', 'both']
+    def run_hisat2 = params.aligner in ['hisat2', 'salmon_hisat2']
+    def run_bam    = run_star || run_hisat2
+
     ch_samplesheet = Channel.fromPath(params.input, checkIfExists: true)
     ch_reads       = parseSamplesheet(params.input)
     ch_multiqc     = Channel.empty()
@@ -135,10 +150,10 @@ workflow {
     }
 
     // ---------------------------------------------------------------------------------
-    // 3A. Salmon Pseudo-Alignment / Quantification (ARM64-native, Unified Memory fast)
+    // 3A. Salmon Pseudo-Alignment / Quantification (ARM64-native, fastest on Mac)
     // ---------------------------------------------------------------------------------
     ch_salmon_quants = Channel.empty()
-    if (params.aligner in ['salmon', 'both']) {
+    if (run_salmon) {
         if (params.salmon_index) {
             ch_salmon_idx = Channel.fromPath(params.salmon_index, checkIfExists: true).first()
         } else {
@@ -152,38 +167,50 @@ workflow {
     }
 
     // ---------------------------------------------------------------------------------
-    // 3B. STAR Splice-Aware Alignment + Samtools + featureCounts
+    // 3B. BAM Alignment (STAR or HISAT2) + Samtools + featureCounts
     // ---------------------------------------------------------------------------------
     ch_fc_counts = Channel.empty()
-    if (params.aligner in ['star', 'both']) {
+    if (run_bam) {
         ch_gtf = Channel.fromPath(params.gtf, checkIfExists: true).first()
 
-        if (params.star_index) {
-            ch_star_idx = Channel.fromPath(params.star_index, checkIfExists: true).first()
+        if (run_star) {
+            if (params.star_index) {
+                ch_star_idx = Channel.fromPath(params.star_index, checkIfExists: true).first()
+            } else {
+                ch_genome_fa = Channel.fromPath(params.genome_fasta, checkIfExists: true)
+                ch_star_idx  = STAR_INDEX(ch_genome_fa, ch_gtf).index.first()
+            }
+            STAR_ALIGN(ch_clean_reads, ch_star_idx, ch_gtf)
+            ch_aligned_bams = STAR_ALIGN.out.bam
+            ch_multiqc      = ch_multiqc.mix(STAR_ALIGN.out.log_final.map { meta, f -> f })
         } else {
-            ch_genome_fa = Channel.fromPath(params.genome_fasta, checkIfExists: true)
-            ch_star_idx  = STAR_INDEX(ch_genome_fa, ch_gtf).index.first()
+            if (params.hisat2_index) {
+                ch_hisat2_idx = Channel.fromPath(params.hisat2_index, checkIfExists: true).first()
+            } else {
+                ch_genome_fa  = Channel.fromPath(params.genome_fasta, checkIfExists: true)
+                ch_hisat2_idx = HISAT2_INDEX(ch_genome_fa).index.first()
+            }
+            HISAT2_ALIGN(ch_clean_reads, ch_hisat2_idx)
+            ch_aligned_bams = HISAT2_ALIGN.out.bam
+            ch_multiqc      = ch_multiqc.mix(HISAT2_ALIGN.out.summary.map { meta, f -> f })
         }
 
-        STAR_ALIGN(ch_clean_reads, ch_star_idx, ch_gtf)
-        SAMTOOLS_INDEX(STAR_ALIGN.out.bam)
-
-        ch_all_bams = STAR_ALIGN.out.bam.map { meta, bam -> bam }.collect()
+        SAMTOOLS_INDEX(ch_aligned_bams)
+        ch_all_bams = ch_aligned_bams.map { meta, bam -> bam }.collect()
         FEATURECOUNTS(ch_all_bams, ch_gtf)
 
         ch_fc_counts = FEATURECOUNTS.out.counts
-        ch_multiqc   = ch_multiqc.mix(STAR_ALIGN.out.log_final.map { meta, f -> f })
         ch_multiqc   = ch_multiqc.mix(SAMTOOLS_INDEX.out.flagstat.map { meta, f -> f })
         ch_multiqc   = ch_multiqc.mix(FEATURECOUNTS.out.summary)
     }
 
     // ---------------------------------------------------------------------------------
-    // 4. Merge Count & TPM Matrices (handles Salmon, featureCounts, or Both)
+    // 4. Merge Count & TPM Matrices (handles Salmon, STAR/HISAT2+featureCounts, or Both)
     // ---------------------------------------------------------------------------------
     ch_gtf_opt     = params.gtf     ? Channel.fromPath(params.gtf, checkIfExists: true).first()     : Channel.value(file('NO_GTF'))
     ch_tx2gene_opt = params.tx2gene ? Channel.fromPath(params.tx2gene, checkIfExists: true).first() : Channel.value(file('NO_TX2GENE'))
-    ch_salmon_in   = (params.aligner in ['salmon', 'both']) ? ch_salmon_quants : Channel.value(file('NO_SALMON'))
-    ch_fc_in       = (params.aligner in ['star', 'both'])   ? ch_fc_counts     : Channel.value(file('NO_FC'))
+    ch_salmon_in   = run_salmon ? ch_salmon_quants : Channel.value(file('NO_SALMON'))
+    ch_fc_in       = run_bam    ? ch_fc_counts     : Channel.value(file('NO_FC'))
 
     MERGE_COUNTS(
         ch_samplesheet.first(),

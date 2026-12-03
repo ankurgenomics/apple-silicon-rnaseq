@@ -224,7 +224,7 @@ class TestPipelineEndToEnd(unittest.TestCase):
         data = yaml.safe_load(env_yml.read_text(encoding="utf-8"))
         self.assertIn("dependencies", data)
         deps_str = " ".join(str(d) for d in data["dependencies"])
-        for tool in ["salmon", "star", "subread", "fastp", "fastqc", "samtools", "multiqc", "nextflow"]:
+        for tool in ["salmon", "star", "hisat2", "subread", "fastp", "fastqc", "samtools", "pigz", "multiqc", "nextflow"]:
             self.assertIn(tool, deps_str)
 
         # Ensure all shell scripts have LF line endings (no CRLF that breaks macOS bash)
@@ -253,6 +253,34 @@ class TestPipelineEndToEnd(unittest.TestCase):
             self.assertTrue(cfg_path.exists(), f"Missing config: {cfg_path}")
             txt = cfg_path.read_text(encoding="utf-8")
             self.assertEqual(txt.count("{"), txt.count("}"), f"Unbalanced braces in {cfg_path}")
+
+    def test_5_gui_hardware_recommendations(self):
+        import types
+
+        sys.modules.setdefault("streamlit", types.ModuleType("streamlit"))
+        sys.path.insert(0, str(PROJECT_ROOT / "app"))
+        import gui_launcher as gui
+
+        r16 = gui.hardware_recommendations(
+            {"total_ram_gb": 16, "cpu_count": 8, "perf_cores": 4, "mlx_available": True, "mps_available": True}
+        )
+        self.assertEqual(r16["preset"], "mac_16gb")
+        self.assertEqual(r16["aligner"], "salmon")
+        self.assertFalse(r16["star_ok"])
+
+        r32 = gui.hardware_recommendations(
+            {"total_ram_gb": 32, "cpu_count": 12, "perf_cores": 8, "mlx_available": True, "mps_available": True}
+        )
+        self.assertEqual(r32["preset"], "mac_32gb")
+        self.assertEqual(r32["aligner"], "salmon_hisat2")
+        self.assertTrue(r32["star_ok"])
+
+        r64 = gui.hardware_recommendations(
+            {"total_ram_gb": 64, "cpu_count": 16, "perf_cores": 12, "mlx_available": True, "mps_available": True}
+        )
+        self.assertEqual(r64["preset"], "mac_64gb")
+        self.assertEqual(r64["aligner"], "both")
+        self.assertEqual(r64["gpu_backend"], "mlx")
 
 
 if __name__ == "__main__":

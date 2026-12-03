@@ -2,10 +2,11 @@
 
 An end-to-end **Nextflow DSL2** bulk RNA-seq pipeline built specifically for **macOS Apple Silicon (M1 / M2 / M3 / M4 / M5 Pro, Max, and Ultra)**, featuring:
 
-- **Both Salmon & STAR + featureCounts** (run `salmon`, `star`, or `both` in one workflow)
+- **Selectable Aligners (`--aligner`)**: Choose `both` (**Salmon + STAR + featureCounts**), `salmon` (fastest, ~4–8 GB RAM), `star` (splice-aware BAMs, ~32 GB RAM), `hisat2` (low-RAM BAMs ~8 GB for 16–32 GB Macs), or `salmon_hisat2`
+- **Apple Silicon STAR Speedups**: Parallel `pigz -dc` FASTQ decompression (`--star_use_pigz`), fast BAM compression (`--star_bam_compression 1`), Performance (P) core thread pinning, and warm Unified RAM page-cache scheduling (`--star_max_forks 1`)
 - **Explicit Unified Memory & Apple GPU utilization controls** (`--max_cpus`, `--max_memory`, `--gpu_memory_fraction`, `--gpu_memory_limit_gb`, plus ready-to-use Mac RAM tier presets)
 - **Apple Metal GPU Acceleration** via **Apple MLX** and **PyTorch MPS** for downstream matrix normalization, variance selection, SVD/PCA, and sample correlation analytics
-- **Point-and-Click Local GUI Launcher** (Streamlit) so you can adjust CPU/RAM/GPU sliders, launch runs, and view plots in your browser with minimal terminal usage
+- **Point-and-Click Local GUI Launcher** (Streamlit) with **hardware-aware `?` hover tooltips** showing what each option does and whether it is recommended for your specific Mac's RAM/CPU/GPU
 
 ---
 

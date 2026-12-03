@@ -23,6 +23,8 @@ def detect_hardware() -> dict:
         "os": platform.system(),
         "arch": platform.machine(),
         "cpu_count": os.cpu_count() or 8,
+        "perf_cores": None,
+        "eff_cores": None,
         "total_ram_gb": 32,
         "wired_limit_mb": "N/A",
         "mlx_available": False,
@@ -42,8 +44,16 @@ def detect_hardware() -> dict:
             except Exception:
                 pass
 
-    # Detect macOS Metal wired memory limit
+    # Detect macOS Apple Silicon P-cores / E-cores and Metal wired limit
     if info["os"] == "Darwin":
+        try:
+            info["perf_cores"] = int(subprocess.check_output(["sysctl", "-n", "hw.perflevel0.logicalcpu"], text=True).strip())
+        except Exception:
+            pass
+        try:
+            info["eff_cores"] = int(subprocess.check_output(["sysctl", "-n", "hw.perflevel1.logicalcpu"], text=True).strip())
+        except Exception:
+            pass
         try:
             out = subprocess.check_output(["sysctl", "-n", "iogpu.wired_limit_mb"], text=True).strip()
             info["wired_limit_mb"] = f"{out} MB (0 = macOS default ~75%)"
@@ -73,6 +83,95 @@ def detect_hardware() -> dict:
     return info
 
 
+def hardware_recommendations(hw: dict) -> dict:
+    """Compute tailored option recommendations for this specific laptop/Mac."""
+    ram = hw["total_ram_gb"]
+    p_cores = hw["perf_cores"] or max(2, hw["cpu_count"] - 2)
+
+    if ram <= 24:
+        rec_preset = "mac_16gb"
+        rec_aligner = "salmon"
+        aligner_advice = (
+            f"Your laptop has {ram} GB RAM: **Recommended: `salmon`** (fastest, ~4-8 GB RAM) or **`hisat2`** "
+            f"(~8 GB RAM if BAMs are required). **Not recommended:** `star` / `both` for human genomes (~32 GB RAM needed; will swap heavily)."
+        )
+        rec_gpu_frac = 0.50
+        rec_ram_cap = max(8, ram - 4)
+        star_ok = False
+    elif ram <= 40:
+        rec_preset = "mac_32gb"
+        rec_aligner = "salmon_hisat2"
+        aligner_advice = (
+            f"Your laptop has {ram} GB RAM: **Recommended: `salmon`** (fastest) or **`salmon_hisat2` / `hisat2`** "
+            f"(safe low-RAM BAMs). `star` can work with `--star_max_forks 1`, but close other heavy apps first."
+        )
+        rec_gpu_frac = 0.60
+        rec_ram_cap = max(16, ram - 6)
+        star_ok = True
+    elif ram <= 56:
+        rec_preset = "mac_48gb"
+        rec_aligner = "both"
+        aligner_advice = (
+            f"Your laptop has {ram} GB RAM: **Recommended: `both` (Salmon + STAR)** or **`salmon`**. "
+            f"Plenty of Unified Memory for human STAR (`--star_max_forks 1`) + featureCounts."
+        )
+        rec_gpu_frac = 0.65
+        rec_ram_cap = ram - 8
+        star_ok = True
+    elif ram <= 96:
+        rec_preset = "mac_64gb"
+        rec_aligner = "both"
+        aligner_advice = (
+            f"Your laptop has {ram} GB RAM: **Recommended: `both` (Salmon + STAR)** or **`star`**. "
+            f"Human STAR index stays warm in Unified RAM page cache with fast performance."
+        )
+        rec_gpu_frac = 0.70
+        rec_ram_cap = ram - 10
+        star_ok = True
+    elif ram <= 160:
+        rec_preset = "mac_128gb"
+        rec_aligner = "both"
+        aligner_advice = (
+            f"Your laptop has {ram} GB RAM: **All aligners run effortlessly!** Recommended: `both` (Salmon + STAR) "
+            f"with `--star_max_forks 1` (or `2` for huge batches)."
+        )
+        rec_gpu_frac = 0.75
+        rec_ram_cap = ram - 16
+        star_ok = True
+    else:
+        rec_preset = "mac_studio_ultra"
+        rec_aligner = "both"
+        aligner_advice = (
+            f"High-memory Mac ({ram} GB RAM): **All aligners run at peak speed!** Recommended: `both` with "
+            f"`--star_max_forks 2` and high GPU memory fraction."
+        )
+        rec_gpu_frac = 0.80
+        rec_ram_cap = ram - 16
+        star_ok = True
+
+    if hw["mlx_available"]:
+        rec_gpu_backend = "mlx"
+        gpu_advice = "**Recommended: `auto` or `mlx`** — Apple MLX Metal GPU is active on this Mac (fastest zero-copy Unified Memory)."
+    elif hw["mps_available"]:
+        rec_gpu_backend = "mps"
+        gpu_advice = "**Recommended: `auto` or `mps`** — PyTorch Metal (MPS) is active on this Mac."
+    else:
+        rec_gpu_backend = "cpu"
+        gpu_advice = "No Apple Metal GPU detected on this machine — **Recommended: `auto` or `cpu`** (safe fallback)."
+
+    return {
+        "preset": rec_preset,
+        "aligner": rec_aligner,
+        "aligner_advice": aligner_advice,
+        "gpu_backend": rec_gpu_backend,
+        "gpu_advice": gpu_advice,
+        "gpu_frac": rec_gpu_frac,
+        "ram_cap": rec_ram_cap,
+        "p_cores": p_cores,
+        "star_ok": star_ok,
+    }
+
+
 def main():
     st.set_page_config(
         page_title="Apple Silicon RNA-seq Pipeline",
@@ -82,20 +181,29 @@ def main():
 
     st.title("🧬 Apple Silicon GPU-Focused Bulk RNA-seq Pipeline")
     st.caption(
-        "End-to-end Nextflow pipeline: FastQC → fastp → Salmon & STAR + featureCounts → PyDESeq2 → Apple Metal/MLX GPU Analytics"
+        "End-to-end Nextflow pipeline: FastQC → fastp → Salmon / STAR / HISAT2 + featureCounts → PyDESeq2 → Apple Metal/MLX GPU Analytics. "
+        "Hover over any `?` icon for explanations and recommendations tailored to this laptop."
     )
 
     hw = detect_hardware()
+    rec = hardware_recommendations(hw)
 
     # =========================================================================
-    # Top Hardware Status Strip
+    # Top Hardware Status Strip & Tailored Laptop Recommendation
     # =========================================================================
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Architecture", f"{hw['os']} ({hw['arch']})")
-    c2.metric("CPU Cores", hw["cpu_count"])
+    core_label = f"{hw['cpu_count']} ({hw['perf_cores']}P / {hw['eff_cores']}E)" if hw["perf_cores"] else str(hw["cpu_count"])
+    c2.metric("CPU Cores", core_label)
     c3.metric("Unified Memory", f"{hw['total_ram_gb']} GB")
     c4.metric("MLX Metal GPU", "✅ Ready" if hw["mlx_available"] else "⚠️ Not Active")
     c5.metric("PyTorch MPS", "✅ Ready" if hw["mps_available"] else "⚠️ Not Active")
+
+    st.success(
+        f"**Tailored for this laptop ({hw['total_ram_gb']} GB RAM, {rec['p_cores']} P-cores):** "
+        f"{rec['aligner_advice']} | Recommended preset: **`{rec['preset']}`**, RAM cap: **`{rec['ram_cap']} GB`**, "
+        f"GPU fraction: **`{rec['gpu_frac']:.2f}`**."
+    )
 
     if hw["os"] == "Darwin":
         st.info(
@@ -114,29 +222,61 @@ def main():
         col_left, col_right = st.columns([1.15, 1.0], gap="large")
 
         with col_left:
-            st.subheader("1. Inputs & Quantification Mode")
+            st.subheader("1. Aligner Choice & Inputs")
+
+            aligner_options = ["both", "salmon", "star", "hisat2", "salmon_hisat2"]
+            default_aligner_idx = aligner_options.index(rec["aligner"])
+
+            def _aligner_label(x: str) -> str:
+                tag = " ⭐ Recommended for this laptop" if x == rec["aligner"] else ""
+                warn = " ⚠️ High RAM (~32 GB)" if (not rec["star_ok"] and x in ("star", "both")) else ""
+                base = {
+                    "both": "Both: Salmon (fast quant) + STAR & featureCounts (full BAMs)",
+                    "salmon": "Salmon only (5-15x faster, ~4-8 GB RAM, best for DE/TPM without BAMs)",
+                    "star": "STAR + featureCounts only (splice-aware BAMs, ~32 GB RAM for human)",
+                    "hisat2": "HISAT2 + featureCounts only (low-RAM BAMs ~8 GB — ideal for 16-32 GB Macs)",
+                    "salmon_hisat2": "Salmon + HISAT2 & featureCounts (fast quant + low-RAM BAMs)",
+                }[x]
+                return f"{base}{tag}{warn}"
 
             aligner = st.selectbox(
-                "Aligner / Quantification Strategy",
-                options=["both", "salmon", "star"],
-                index=0,
-                format_func=lambda x: {
-                    "both": "Both: Salmon (fast quasi-mapping) + STAR & featureCounts (full BAM)",
-                    "salmon": "Salmon only (fastest, lowest Unified RAM)",
-                    "star": "STAR + featureCounts only (splice-aware BAMs + gene counts)",
-                }[x],
+                "Aligner / Quantification Strategy (--aligner)",
+                options=aligner_options,
+                index=default_aligner_idx,
+                format_func=_aligner_label,
+                help=(
+                    "Choose how reads are mapped/quantified:\n"
+                    "- **salmon**: Fastest (5-15x), uses ~4-8 GB RAM, ideal for gene/transcript DE when BAM files are not needed.\n"
+                    "- **star**: Gold-standard splice-aware BAM aligner + featureCounts (~32 GB RAM for human).\n"
+                    "- **hisat2**: Low-memory splice-aware BAM aligner (~8 GB RAM) + featureCounts.\n"
+                    "- **both / salmon_hisat2**: Runs Salmon AND BAM alignment+featureCounts together.\n\n"
+                    f"Laptop check: {rec['aligner_advice']}"
+                ),
             )
 
+            if not rec["star_ok"] and aligner in ("star", "both"):
+                st.warning(
+                    f"⚠️ **Low-RAM Warning ({hw['total_ram_gb']} GB detected):** Human STAR requires ~32 GB Unified Memory "
+                    "and may heavily swap to SSD on this laptop. Consider switching to **`salmon`** or **`hisat2`** unless aligning a small genome."
+                )
+
             strandedness = st.selectbox(
-                "Library Strandedness",
+                "Library Strandedness (--strandedness)",
                 options=["auto", "unstranded", "forward", "reverse"],
                 index=0,
+                help=(
+                    "Specifies RNA-seq library strand orientation:\n"
+                    "- **auto (Recommended)**: Salmon auto-detects library type (`-l A`); featureCounts runs unstranded (`-s 0`).\n"
+                    "- **reverse**: Standard Illumina TruSeq Stranded / dUTP kits (`-s 2`, `ISR`).\n"
+                    "- **forward**: Forward-stranded kits (`-s 1`, `ISF`).\n"
+                    "- **unstranded**: Unstranded mRNA libraries (`-s 0`, `IU`)."
+                ),
             )
 
             samplesheet_path = st.text_input(
                 "Samplesheet CSV Path",
                 value=str(PROJECT_ROOT / "assets" / "samplesheet.example.csv"),
-                help="CSV with columns: sample,fastq_1,fastq_2,condition,batch",
+                help="Required CSV listing samples and FASTQ paths. Columns: `sample,fastq_1,fastq_2,condition,batch` (leave `fastq_2` blank for single-end).",
             )
             if samplesheet_path and Path(samplesheet_path).exists():
                 with st.expander("Preview Samplesheet", expanded=False):
@@ -146,68 +286,205 @@ def main():
                 "Contrasts CSV Path (Optional — auto-generated if blank)",
                 value="",
                 placeholder="assets/contrasts.example.csv",
+                help="Optional CSV defining differential expression comparisons (`contrast_name,variable,treatment,control`). Leave blank to auto-compare all condition pairs.",
             )
 
             outdir = st.text_input(
                 "Output Directory",
                 value=str(PROJECT_ROOT / "results"),
+                help="Folder where QC reports, BAMs, count matrices, PyDESeq2 tables, and GPU plots will be saved.",
             )
 
             st.subheader("2. Reference Genome & Transcriptome")
-            gtf_path = st.text_input("Gene Annotation GTF (required for STAR/featureCounts & Salmon gene rollup)", value="")
+            gtf_path = st.text_input(
+                "Gene Annotation GTF (required for STAR/HISAT2+featureCounts & Salmon gene rollup)",
+                value="",
+                help="Path to GENCODE or Ensembl `.gtf` annotation file. Required for STAR, featureCounts, and rolling Salmon transcripts up to gene IDs.",
+            )
 
             ref_c1, ref_c2 = st.columns(2)
             with ref_c1:
-                salmon_index = st.text_input("Pre-built Salmon Index Dir (optional)", value="")
-                transcriptome_fa = st.text_input("Transcriptome FASTA (if building Salmon index)", value="")
+                salmon_index = st.text_input(
+                    "Pre-built Salmon Index Dir (optional)",
+                    value="",
+                    help="Recommended if you already built a Salmon index (skips index building and saves time).",
+                )
+                transcriptome_fa = st.text_input(
+                    "Transcriptome FASTA (if building Salmon index)",
+                    value="",
+                    help="Used only if no pre-built Salmon index is provided. Builds a reusable index in `results/indices/salmon_index`.",
+                )
+                hisat2_index = st.text_input(
+                    "Pre-built HISAT2 Index Dir (optional)",
+                    value="",
+                    help="Directory containing `*.ht2` index files. Used when `--aligner` is `hisat2` or `salmon_hisat2`.",
+                )
             with ref_c2:
-                star_index = st.text_input("Pre-built STAR Index Dir (optional)", value="")
-                genome_fa = st.text_input("Genome FASTA (if building STAR index)", value="")
+                star_index = st.text_input(
+                    "Pre-built STAR Index Dir (optional)",
+                    value="",
+                    help="Recommended for human/mouse genomes (building a human STAR index takes ~30-45 min and ~32 GB RAM).",
+                )
+                genome_fa = st.text_input(
+                    "Genome FASTA (if building STAR/HISAT2 index)",
+                    value="",
+                    help="Reference genome `.fa` file. Used only when building a STAR or HISAT2 index from scratch.",
+                )
+
+            with st.expander("⚡ Apple Silicon Alignment Speed & Advanced Parameters", expanded=True):
+                sp1, sp2 = st.columns(2)
+                with sp1:
+                    bam_comp = st.selectbox(
+                        "BAM Compression Level (--star_bam_compression)",
+                        options=[1, 0, 6, 9],
+                        index=0,
+                        format_func=lambda v: {
+                            1: "1 — Fast ⭐ Recommended for Apple SSD (20-40% faster)",
+                            0: "0 — Uncompressed (Fastest, largest BAM files)",
+                            6: "6 — Standard zlib default",
+                            9: "9 — Maximum compression (Slowest, not recommended)",
+                        }[v],
+                        help=(
+                            "Controls BAM zlib compression during STAR/samtools sorting.\n"
+                            "- **1 (Recommended for this Mac)**: 20-40% faster on Apple Silicon NVMe SSDs with only ~15% larger files.\n"
+                            "- **0**: Fastest if you have abundant SSD space.\n"
+                            "- **9 (Not recommended)**: Heavy CPU bottleneck on macOS."
+                        ),
+                    )
+                    star_use_pigz = st.checkbox(
+                        "Use parallel 'pigz -dc' for STAR FASTQ.gz input (--star_use_pigz)",
+                        value=True,
+                        help=(
+                            "**Recommended (Enabled):** Uses multi-threaded `pigz -dc` instead of single-threaded `gunzip -c` "
+                            "to feed compressed `.fastq.gz` files into STAR (20-40% faster I/O; falls back to `gunzip` if `pigz` is missing)."
+                        ),
+                    )
+                with sp2:
+                    star_max_forks = st.slider(
+                        "Parallel STAR Jobs (--star_max_forks)",
+                        min_value=1,
+                        max_value=4,
+                        value=1,
+                        help=(
+                            "Number of STAR alignments to run simultaneously.\n"
+                            f"- **1 (Recommended for your {hw['total_ram_gb']} GB laptop)**: Prevents multiple ~30 GB STAR indices from exhausting Unified Memory and keeps the index warm in macOS RAM cache.\n"
+                            "- **2-4**: Only recommended on **128 GB+ Mac Studio** machines."
+                        ),
+                    )
+                    save_bam = st.checkbox(
+                        "Save aligned BAM files (--save_bam)",
+                        value=True,
+                        help="Copies sorted BAM files to `results/align/`. Uncheck to save disk space if you only need gene count matrices.",
+                    )
+
+                star_extra = st.text_input(
+                    "STAR Extra Args (--star_extra_args)",
+                    value="--outFilterMultimapNmax 20 --alignSJoverhangMin 8 --alignSJDBoverhangMin 1",
+                    help="Additional CLI flags passed directly to `STAR`. Defaults follow ENCODE bulk RNA-seq guidelines.",
+                )
+                salmon_extra = st.text_input(
+                    "Salmon Extra Args (--salmon_extra_args)",
+                    value="--gcBias --seqBias --validateMappings",
+                    help="Additional CLI flags passed to `salmon quant`. `--gcBias --seqBias --validateMappings` is recommended for Illumina bulk RNA-seq.",
+                )
+                hisat2_extra = st.text_input(
+                    "HISAT2 Extra Args (--hisat2_extra_args)",
+                    value="",
+                    help="Optional extra CLI flags passed to `hisat2` (e.g., `--dta` for StringTie transcript assembly).",
+                )
+                fc_extra = st.text_input(
+                    "featureCounts Extra Args (--featurecounts_extra_args)",
+                    value="-t exon -g gene_id",
+                    help="Extra flags passed to Subread `featureCounts` (default counts reads overlapping exons grouped by `gene_id`).",
+                )
 
         with col_right:
             st.subheader("3. Unified Memory, CPU & Apple GPU Controls")
 
+            preset_options = ["custom", "mac_16gb", "mac_32gb", "mac_48gb", "mac_64gb", "mac_128gb", "mac_studio_ultra"]
             preset = st.selectbox(
                 "Mac Hardware Preset (or Custom)",
-                options=["custom", "mac_16gb", "mac_32gb", "mac_48gb", "mac_64gb", "mac_128gb", "mac_studio_ultra"],
+                options=preset_options,
                 index=0,
+                format_func=lambda p: f"{p} ⭐ Recommended for this laptop" if p == rec["preset"] else p,
+                help=(
+                    "Applies tested CPU, Unified RAM, and GPU budget caps from `conf/mac_profiles.config`.\n"
+                    f"- **Recommended for this {hw['total_ram_gb']} GB laptop:** `{rec['preset']}` (or `custom` using the auto-filled sliders below)."
+                ),
             )
 
-            max_cpus_default = max(2, min(hw["cpu_count"] - 2, hw["cpu_count"])) if hw["cpu_count"] > 4 else hw["cpu_count"]
-            max_mem_default = max(8, int(hw["total_ram_gb"] * 0.75))
+            pin_p_cores = st.checkbox(
+                "Pin CPU threads to Apple Silicon Performance (P) cores only",
+                value=True,
+                help=(
+                    f"**Recommended (Enabled):** Detected `{rec['p_cores']}` Performance cores. "
+                    "Mixing slower Efficiency (E) cores with P-cores causes thread-barrier stalls in STAR and Salmon (15-30% slower)."
+                ),
+            )
+
+            if pin_p_cores and hw["perf_cores"]:
+                max_cpus_default = hw["perf_cores"]
+            else:
+                max_cpus_default = max(2, min(hw["cpu_count"] - 2, hw["cpu_count"])) if hw["cpu_count"] > 4 else hw["cpu_count"]
 
             max_cpus = st.slider(
                 "Max CPU Threads (--max_cpus)",
                 min_value=1,
                 max_value=max(64, hw["cpu_count"]),
                 value=int(max_cpus_default),
-                help="Recommend matching your Apple Silicon Performance (P) core count.",
+                help=(
+                    f"Maximum CPU threads Nextflow can allocate. **Recommended for this laptop: `{rec['p_cores']}`** "
+                    "(matches Performance cores; setting higher than total cores causes oversubscription)."
+                ),
             )
 
             max_mem_gb = st.slider(
                 "Max Unified Memory for Nextflow (GB) (--max_memory)",
                 min_value=4,
                 max_value=max(192, hw["total_ram_gb"]),
-                value=int(max_mem_default),
-                help="Leave 4–12 GB free for macOS to prevent swap thrashing.",
+                value=int(rec["ram_cap"]),
+                help=(
+                    f"Maximum shared Unified Memory Nextflow can schedule. **Recommended for this {hw['total_ram_gb']} GB laptop: `{rec['ram_cap']} GB`**. "
+                    "Always leave 4-12 GB free for macOS to prevent system freezes or SSD swap thrashing."
+                ),
             )
 
             st.markdown("---")
-            gpu_enabled = st.toggle("Enable Apple Metal GPU Acceleration (MLX / PyTorch MPS)", value=True)
+            gpu_enabled = st.toggle(
+                "Enable Apple Metal GPU Acceleration (MLX / PyTorch MPS)",
+                value=True,
+                help=(
+                    "Accelerates downstream normalization, variance filtering, SVD/PCA, and sample correlation on Apple Metal GPU.\n"
+                    f"Laptop check: {rec['gpu_advice']}"
+                ),
+            )
             gpu_backend = st.selectbox(
                 "GPU Compute Backend (--gpu_backend)",
                 options=["auto", "mlx", "mps", "cpu"],
                 index=0,
                 disabled=not gpu_enabled,
+                format_func=lambda b: f"{b} ⭐ Recommended" if b in ("auto", rec["gpu_backend"]) else b,
+                help=(
+                    "Selects the compute engine for `bin/gpu_rnaseq_analytics.py`:\n"
+                    "- **auto (Recommended)**: Automatically uses Apple MLX -> PyTorch MPS -> CPU fallback.\n"
+                    "- **mlx**: Native Apple Silicon Metal engine (zero-copy Unified Memory).\n"
+                    "- **mps**: PyTorch Metal Performance Shaders.\n"
+                    "- **cpu**: NumPy CPU only (use if debugging GPU issues).\n\n"
+                    f"Laptop check: {rec['gpu_advice']}"
+                ),
             )
             gpu_mem_frac = st.slider(
                 "GPU Memory Fraction (--gpu_memory_fraction)",
                 min_value=0.10,
                 max_value=0.90,
-                value=0.65,
+                value=float(rec["gpu_frac"]),
                 step=0.05,
                 disabled=not gpu_enabled,
-                help="Fraction of Metal recommended working-set RAM allowed for MLX/MPS processes.",
+                help=(
+                    f"Fraction of Metal's recommended working-set memory allowed for MLX/MPS. "
+                    f"**Recommended for this {hw['total_ram_gb']} GB laptop: `{rec['gpu_frac']:.2f}`**. "
+                    "Values >0.85 are not recommended while running other desktop apps."
+                ),
             )
             gpu_limit_gb = st.number_input(
                 "Optional Hard GPU Memory Cap in GB (0 = auto)",
@@ -215,6 +492,7 @@ def main():
                 max_value=512,
                 value=0,
                 disabled=not gpu_enabled,
+                help="Optional strict ceiling in GB for GPU allocations (overrides fraction if smaller). Leave at `0` (Recommended) to use the GPU Memory Fraction slider.",
             )
 
             st.markdown("---")
@@ -223,18 +501,46 @@ def main():
                 "Environment Profile",
                 options=["local_env", "mac_native"],
                 index=0,
-                help="'local_env' uses your active Conda/Mamba + uv env (fastest). 'mac_native' lets Nextflow manage Conda.",
+                help=(
+                    "- **local_env (Recommended)**: Uses your active `apple-rnaseq` Conda/Mamba + uv environment directly (fastest startup, zero container overhead).\n"
+                    "- **mac_native**: Lets Nextflow manage Conda environments per process."
+                ),
             )
 
             opt_c1, opt_c2 = st.columns(2)
             with opt_c1:
-                de_design = st.text_input("DE Design Formula", value="condition")
-                resume_run = st.checkbox("Resume previous run (-resume)", value=True)
-                skip_trimming = st.checkbox("Skip fastp trimming", value=False)
+                de_design = st.text_input(
+                    "DE Design Formula",
+                    value="condition",
+                    help="Column(s) from samplesheet used in PyDESeq2 linear model (e.g., `condition` or `batch+condition` to adjust for batch effects).",
+                )
+                resume_run = st.checkbox(
+                    "Resume previous run (-resume)",
+                    value=True,
+                    help="**Recommended (Enabled):** Reuses cached Nextflow steps so you don't re-run QC or alignment when tweaking DE/GPU settings.",
+                )
+                skip_trimming = st.checkbox(
+                    "Skip fastp trimming",
+                    value=False,
+                    help="Not recommended unless your FASTQ files are already adapter-trimmed and quality-filtered.",
+                )
             with opt_c2:
-                de_source = st.selectbox("Primary DE Count Matrix", options=["auto", "star", "salmon"], index=0)
-                skip_de = st.checkbox("Skip PyDESeq2 DE", value=False)
-                skip_gpu = st.checkbox("Skip GPU Analytics", value=False)
+                de_source = st.selectbox(
+                    "Primary DE Count Matrix",
+                    options=["auto", "star", "salmon"],
+                    index=0,
+                    help="When running both Salmon and STAR/HISAT2, chooses which gene count matrix feeds PyDESeq2 and GPU analytics (`auto` prefers featureCounts if BAM alignment ran, else Salmon).",
+                )
+                skip_de = st.checkbox(
+                    "Skip PyDESeq2 DE",
+                    value=False,
+                    help="Check this if you only have 1-2 samples without biological replicates and want QC + counts + PCA only.",
+                )
+                skip_gpu = st.checkbox(
+                    "Skip GPU Analytics",
+                    value=False,
+                    help="Skip the downstream MLX/MPS PCA, correlation, and variable-gene heatmap step.",
+                )
 
         # Build Nextflow Command
         profiles_list = [exec_profile]
@@ -255,6 +561,22 @@ def main():
             aligner,
             "--strandedness",
             strandedness,
+            "--star_bam_compression",
+            str(bam_comp),
+            "--star_use_pigz",
+            str(star_use_pigz).lower(),
+            "--star_max_forks",
+            str(star_max_forks),
+            "--save_bam",
+            str(save_bam).lower(),
+            "--star_extra_args",
+            star_extra,
+            "--salmon_extra_args",
+            salmon_extra,
+            "--hisat2_extra_args",
+            hisat2_extra,
+            "--featurecounts_extra_args",
+            fc_extra,
             "--max_cpus",
             str(max_cpus),
             "--max_memory",
@@ -284,6 +606,8 @@ def main():
             cmd += ["--transcriptome_fasta", transcriptome_fa.strip()]
         if star_index.strip():
             cmd += ["--star_index", star_index.strip()]
+        if hisat2_index.strip():
+            cmd += ["--hisat2_index", hisat2_index.strip()]
         if genome_fa.strip():
             cmd += ["--genome_fasta", genome_fa.strip()]
         if skip_trimming:

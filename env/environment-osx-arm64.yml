@@ -15,8 +15,10 @@ dependencies:
   - fastp
   - salmon>=1.10
   - star>=2.7.11
+  - hisat2>=2.2.1
   - subread          # provides featureCounts
   - samtools>=1.19
+  - pigz             # parallel gzip decompression for faster STAR FASTQ reading
   - multiqc>=1.21
   - pip
   - uv
