@@ -1,0 +1,22 @@
+# Native Apple Silicon (osx-arm64) Bioinformatics Environment
+# Install with: mamba env create -f env/environment-osx-arm64.yml
+# Note: Avoids Rosetta 2 x86_64 emulation so STAR, Salmon, fastp, and featureCounts
+#       run natively on Apple Silicon ARM64 Performance cores.
+
+name: apple-rnaseq
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.11
+  - openjdk>=17
+  - nextflow>=24.04
+  - fastqc
+  - fastp
+  - salmon>=1.10
+  - star>=2.7.11
+  - subread          # provides featureCounts
+  - samtools>=1.19
+  - multiqc>=1.21
+  - pip
+  - uv

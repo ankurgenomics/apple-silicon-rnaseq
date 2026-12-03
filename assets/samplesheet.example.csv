@@ -1,0 +1,7 @@
+sample,fastq_1,fastq_2,condition,batch
+CTRL_1,/path/to/fastq/CTRL_1_R1.fastq.gz,/path/to/fastq/CTRL_1_R2.fastq.gz,control,batch1
+CTRL_2,/path/to/fastq/CTRL_2_R1.fastq.gz,/path/to/fastq/CTRL_2_R2.fastq.gz,control,batch1
+CTRL_3,/path/to/fastq/CTRL_3_R1.fastq.gz,/path/to/fastq/CTRL_3_R2.fastq.gz,control,batch2
+TREAT_1,/path/to/fastq/TREAT_1_R1.fastq.gz,/path/to/fastq/TREAT_1_R2.fastq.gz,treated,batch1
+TREAT_2,/path/to/fastq/TREAT_2_R1.fastq.gz,/path/to/fastq/TREAT_2_R2.fastq.gz,treated,batch1
+TREAT_3,/path/to/fastq/TREAT_3_R1.fastq.gz,/path/to/fastq/TREAT_3_R2.fastq.gz,treated,batch2

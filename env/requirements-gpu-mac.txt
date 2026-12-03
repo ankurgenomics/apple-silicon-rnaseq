@@ -1,0 +1,24 @@
+# Apple Silicon GPU Analytics, Differential Expression & GUI Stack
+# Install inside the 'apple-rnaseq' env using uv (fast):
+#   uv pip install -r env/requirements-gpu-mac.txt
+
+# Apple Metal Native GPU Array Engine (Apple Silicon only)
+mlx>=0.20.0; sys_platform == "darwin" and platform_machine == "arm64"
+
+# PyTorch with Apple Metal Performance Shaders (MPS) backend
+torch>=2.3.0
+
+# Bulk RNA-seq Differential Expression (Python DESeq2 implementation)
+pydeseq2>=0.4.10
+
+# Scientific Python & Plotting
+numpy>=1.26.0
+pandas>=2.2.0
+scipy>=1.13.0
+scikit-learn>=1.5.0
+matplotlib>=3.9.0
+seaborn>=0.13.0
+psutil>=6.0.0
+
+# Point-and-Click Local GUI Launcher
+streamlit>=1.38.0

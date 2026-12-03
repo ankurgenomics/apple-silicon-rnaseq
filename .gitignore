@@ -1,0 +1,38 @@
+# Nextflow runtime & cache
+.nextflow*
+work/
+results/
+test_gpu_smoke/
+trace*.txt
+timeline*.html
+report*.html
+dag*.html
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# macOS / Windows OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Large genomic data (never accidentally commit FASTQs/BAMs/indices)
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.bam
+*.bam.bai
+*.sam
+*.fa
+*.fasta
+*.fna
+*.gtf
+*.gff
+*.gff3
+indices/
